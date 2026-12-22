@@ -1,4 +1,5 @@
 const world = { width: 960, height: 540, ground: 430 };
+const REWIND_MODE = { IDLE: "idle", MANUAL: "manual", AUTOMATIC: "automatic" };
 const platformLayout = [
   { x: 285, y: 340, width: 160, height: 14 },
   { x: 560, y: 285, width: 150, height: 14 },
@@ -36,9 +37,8 @@ let gameOver = false;
 let elapsed = 0;
 let distance = 0;
 let rewind = 100;
-let rewinding = false;
+let rewindMode = REWIND_MODE.IDLE;
 let rewindEffectTime = 0;
-let automaticRewind = false;
 let autoRewindStartElapsed = 0;
 let randomState = 1;
 let speed = player.runSpeed;
@@ -83,6 +83,25 @@ function setStatus(label, state) {
   gameCard.dataset.state = state;
 }
 
+function isRewinding() {
+  return rewindMode !== REWIND_MODE.IDLE;
+}
+
+function transitionRewind(nextMode) {
+  const wasRewinding = isRewinding();
+  if (rewindMode === nextMode) return;
+  rewindMode = nextMode;
+  const rewindIsActive = isRewinding();
+  if (nextMode !== REWIND_MODE.AUTOMATIC) autoRewindStartElapsed = 0;
+  if (!rewindIsActive) rewindEffectTime = 0;
+  if (gameScene && wasRewinding !== rewindIsActive) {
+    gameScene.setPlayerRewinding(rewindIsActive);
+  }
+  if (running && !paused && !gameOver) {
+    setStatus(rewindIsActive ? "Rewinding" : "Running", rewindIsActive ? "rewinding" : "running");
+  }
+}
+
 function seedRandom() {
   randomState = (Math.floor(Math.random() * 0xffffffff) ^ Date.now()) >>> 0;
   if (randomState === 0) randomState = 1;
@@ -108,8 +127,7 @@ function reset() {
   obstacles = [];
   particles = [];
   history = [];
-  rewinding = false;
-  automaticRewind = false;
+  rewindMode = REWIND_MODE.IDLE;
   autoRewindStartElapsed = 0;
   gameOver = false;
   player.x = 170;
@@ -145,7 +163,7 @@ function jump(input) {
   if (!running) {
     start();
   }
-  if (paused || gameOver || rewinding) return;
+  if (paused || gameOver || isRewinding()) return;
   jumpInputs.add(input);
   player.jumpHeld = true;
   player.jumpBufferRemaining = player.jumpBufferDuration;
@@ -179,13 +197,10 @@ function setRewind(active) {
   }
   if (!running || gameOver) return;
   if (!active) {
-    if (rewinding) stopRewind();
+    if (isRewinding()) stopRewind();
     return;
   }
-  automaticRewind = false;
-  rewinding = rewind > 0 && history.length > 0;
-  if (gameScene) gameScene.setPlayerRewinding(rewinding);
-  setStatus(rewinding ? "Rewinding" : "Running", rewinding ? "rewinding" : "running");
+  transitionRewind(rewind > 0 && history.length > 0 ? REWIND_MODE.MANUAL : REWIND_MODE.IDLE);
 }
 
 function setMovementInput(input, active) {
@@ -193,7 +208,7 @@ function setMovementInput(input, active) {
     movementInputs.delete(input);
     return;
   }
-  if (paused || gameOver || automaticRewind) return;
+  if (paused || gameOver || rewindMode === REWIND_MODE.AUTOMATIC) return;
   if (!running) start();
   movementInputs.add(input);
 }
@@ -211,7 +226,7 @@ function bindTouchMovement(button, input) {
 
 function togglePause() {
   if (!running) return;
-  if (!paused && rewinding) stopRewind();
+  if (!paused && isRewinding()) stopRewind();
   paused = !paused;
   if (paused) {
     movementInputs.clear();
@@ -298,10 +313,7 @@ function playerIsInDanger() {
 }
 
 function stopRewind() {
-  rewinding = false;
-  automaticRewind = false;
-  if (gameScene) gameScene.setPlayerRewinding(false);
-  if (running && !gameOver) setStatus("Running", "running");
+  transitionRewind(REWIND_MODE.IDLE);
 }
 
 function startAutomaticRewind() {
@@ -313,22 +325,19 @@ function startAutomaticRewind() {
   jumpInputs.clear();
   player.jumpHeld = false;
   player.jumpHoldRemaining = 0;
-  automaticRewind = true;
   autoRewindStartElapsed = elapsed;
-  rewinding = true;
-  gameScene.setPlayerRewinding(true);
-  setStatus("Rewinding", "rewinding");
+  transitionRewind(REWIND_MODE.AUTOMATIC);
 }
 
 function updateGame(dt) {
-  if (rewinding) {
+  if (isRewinding()) {
     rewind = Math.max(0, rewind - dt * player.rewindRate);
     const frame = history.pop();
     if (frame) {
       restoreTimelineFrame(frame);
       gameScene.restorePlayerFrame(frame.player);
     }
-    const safeToResume = automaticRewind &&
+    const safeToResume = rewindMode === REWIND_MODE.AUTOMATIC &&
       !playerIsInDanger() &&
       autoRewindStartElapsed - elapsed >= 0.35;
     if (safeToResume) {
@@ -336,7 +345,7 @@ function updateGame(dt) {
       return;
     }
     if (rewind === 0 || history.length === 0) {
-      if (automaticRewind && playerIsInDanger()) endGame();
+      if (rewindMode === REWIND_MODE.AUTOMATIC && playerIsInDanger()) endGame();
       else stopRewind();
     }
     return;
@@ -387,10 +396,9 @@ function updateGame(dt) {
 }
 
 function endGame() {
+  stopRewind();
   gameOver = true;
   running = false;
-  rewinding = false;
-  automaticRewind = false;
   if (gameScene) gameScene.physics.world.pause();
   movementInputs.clear();
   jumpInputs.clear();
@@ -452,13 +460,13 @@ function drawBackground(graphics) {
 }
 
 function drawPlayerEffects(graphics) {
-  if (rewinding) {
+  if (isRewinding()) {
     graphics.lineStyle(3, 0x9d82ff, 0.35);
     graphics.strokeRoundedRect(player.x - 4, player.y - 4, player.width + 8, player.height + 8, 11);
   }
 
   particles.forEach((particle) => {
-    graphics.fillStyle(rewinding ? 0x9d82ff : 0x70efff, particle.life / 0.35);
+    graphics.fillStyle(isRewinding() ? 0x9d82ff : 0x70efff, particle.life / 0.35);
     graphics.fillRect(particle.x, particle.y, particle.size, particle.size);
   });
 }
@@ -496,7 +504,7 @@ function drawMovementHistory(graphics) {
 
   trailFrames.forEach((frame, index) => {
     const opacity = 0.08 + 0.12 * ((index + 1) / trailFrames.length);
-    const color = rewinding ? 0x9d82ff : 0x70efff;
+    const color = isRewinding() ? 0x9d82ff : 0x70efff;
     graphics.fillStyle(color, opacity * 0.4);
     graphics.fillRoundedRect(frame.x, frame.y, player.width, player.height, 8);
     graphics.lineStyle(1, color, opacity);
@@ -532,7 +540,7 @@ function draw(graphics) {
 
 function drawRewindEffects(graphics) {
   graphics.clear();
-  if (!rewinding) return;
+  if (!isRewinding()) return;
 
   const reducedMotion = prefersReducedMotion.matches;
   const effectTime = reducedMotion ? 0 : rewindEffectTime;
@@ -611,10 +619,10 @@ class TimeJumpScene extends Phaser.Scene {
   }
 
   update(_time, delta) {
-    if (rewinding) rewindEffectTime += Math.min(delta / 1000, 0.05);
-    if (!rewinding) this.syncPlayerState();
+    if (isRewinding()) rewindEffectTime += Math.min(delta / 1000, 0.05);
+    if (!isRewinding()) this.syncPlayerState();
     if (running && !paused) updateGame(Math.min(delta / 1000, 0.032));
-    this.playerSprite.setTint(rewinding ? 0xc1b3ff : 0xffffff);
+    this.playerSprite.setTint(isRewinding() ? 0xc1b3ff : 0xffffff);
     draw(this.graphics);
     drawRewindEffects(this.rewindGraphics);
   }
@@ -761,7 +769,7 @@ window.addEventListener("blur", () => {
   jumpInputs.clear();
   player.jumpHeld = false;
   player.jumpHoldRemaining = 0;
-  if (rewinding && !automaticRewind && !paused) setRewind(false);
+  if (rewindMode === REWIND_MODE.MANUAL && !paused) setRewind(false);
 });
 canvas.addEventListener("pointerdown", () => jump("canvas-pointer"));
 window.addEventListener("pointerup", () => releaseJump("canvas-pointer"));
