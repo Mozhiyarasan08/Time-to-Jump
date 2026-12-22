@@ -187,6 +187,14 @@ body::before {
   box-shadow: 0 28px 80px rgba(0,0,0,.38), 0 0 58px rgba(157,130,255,.34);
 }
 
+.game-card[data-state="won"] {
+  box-shadow: 0 28px 80px rgba(0,0,0,.38), 0 0 58px rgba(110,231,187,.26);
+}
+
+.game-card[data-state="over"] {
+  box-shadow: 0 28px 80px rgba(0,0,0,.38), 0 0 58px rgba(255,114,158,.22);
+}
+
 .game-card[data-state="rewinding"] .meter-track span {
   filter: drop-shadow(0 0 6px rgba(157,130,255,.9));
   animation: rewind-meter-pulse .38s ease-in-out infinite alternate;
@@ -389,6 +397,7 @@ button kbd,
 .status-dot[data-state="rewinding"] { background: var(--violet); box-shadow: 0 0 12px var(--violet); }
 .status-dot[data-state="over"] { background: #ff729e; box-shadow: 0 0 12px #ff729e; }
 .status-dot[data-state="complete"] { background: #6ee7bb; box-shadow: 0 0 12px #6ee7bb; }
+.status-dot[data-state="won"] { background: #6ee7bb; box-shadow: 0 0 12px #6ee7bb; }
 
 @media (max-width: 700px) {
   .game-shell { width: calc(100% - 24px); padding: 12px 0; }

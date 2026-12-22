@@ -93,6 +93,7 @@ const player = {
 let running = false;
 let paused = false;
 let gameOver = false;
+let gameWon = false;
 let levelComplete = false;
 let elapsed = 0;
 let distance = 0;
@@ -226,8 +227,11 @@ function selectLevel(index) {
 }
 
 function handlePrimaryAction() {
-  const continuingCampaign = levelComplete && currentLevelIndex < levels.length - 1;
-  if (continuingCampaign) {
+  const restartingCampaign = gameWon;
+  const continuingCampaign = levelComplete && !restartingCampaign && currentLevelIndex < levels.length - 1;
+  if (restartingCampaign) {
+    selectLevel(0);
+  } else if (continuingCampaign) {
     selectLevel(currentLevelIndex + 1);
   }
   start(continuingCampaign);
@@ -299,6 +303,7 @@ function reset(preserveScore = false) {
   autoRewindStartElapsed = 0;
   collectedItemIds = [];
   gameOver = false;
+  gameWon = false;
   levelComplete = false;
   player.x = 170;
   player.y = world.ground - player.height;
@@ -605,7 +610,9 @@ function updateBestRecords() {
 }
 
 function completeLevel() {
+  const campaignWon = currentLevelIndex === levels.length - 1;
   levelComplete = true;
+  gameWon = campaignWon;
   running = false;
   movementInputs.clear();
   jumpInputs.clear();
@@ -617,21 +624,25 @@ function completeLevel() {
   pauseOverlay.classList.add("hidden");
   pauseOverlay.setAttribute("aria-hidden", "true");
   updateBestRecords();
-  setStatus("Level complete", "complete");
-  overlay.querySelector(".eyebrow").textContent =
-    currentLevelIndex === levels.length - 1 ? "ALL LEVELS COMPLETE" : `LEVEL ${currentLevel.number} COMPLETE`;
-  overlay.querySelector("h1").textContent = "Well done.";
+  setStatus(campaignWon ? "Victory" : "Level complete", campaignWon ? "won" : "complete");
+  overlay.querySelector(".eyebrow").textContent = campaignWon
+    ? "CAMPAIGN COMPLETE"
+    : `LEVEL ${currentLevel.number} COMPLETE`;
+  overlay.querySelector("h1").textContent = campaignWon ? "You win!" : "Well done.";
   overlay.querySelector("p:last-of-type").textContent =
-    `You reached ${currentLevel.targetDistance} m and collected every chrono cell.`;
-  startButton.querySelector("span").textContent = currentLevelIndex < levels.length - 1
-    ? `Continue to Level ${levels[currentLevelIndex + 1].number}`
-    : `Replay Level ${currentLevel.number}`;
+    campaignWon
+      ? `You completed all ${levels.length} levels and collected every chrono cell.`
+      : `You reached ${currentLevel.targetDistance} m and collected every chrono cell.`;
+  startButton.querySelector("span").textContent = campaignWon
+    ? "Play Again"
+    : `Continue to Level ${levels[currentLevelIndex + 1].number}`;
   overlay.classList.remove("hidden");
 }
 
 function endGame() {
   stopRewind();
   gameOver = true;
+  gameWon = false;
   running = false;
   if (gameScene) gameScene.physics.world.pause();
   movementInputs.clear();
@@ -642,10 +653,11 @@ function endGame() {
   pauseButton.setAttribute("aria-pressed", "false");
   const finalDistance = Math.floor(distance);
   updateBestRecords();
-  setStatus("Timeline lost", "over");
-  overlay.querySelector(".eyebrow").textContent = "RUN TERMINATED";
-  overlay.querySelector("h1").textContent = `${finalDistance.toString().padStart(4, "0")} m`;
-  overlay.querySelector("p:last-of-type").textContent = "The timeline caught up. Rewind and try again.";
+  setStatus("Game over", "over");
+  overlay.querySelector(".eyebrow").textContent = "GAME OVER";
+  overlay.querySelector("h1").textContent = "You lost.";
+  overlay.querySelector("p:last-of-type").textContent =
+    `Your run ended at ${finalDistance} m. Rewind if energy remains, or retry the level.`;
   startButton.querySelector("span").textContent = `Retry Level ${currentLevel.number}`;
   overlay.classList.remove("hidden");
 }
