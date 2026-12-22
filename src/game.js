@@ -1,5 +1,21 @@
+const world = { width: 960, height: 540, ground: 430 };
+const player = { x: 170, y: world.ground - 44, width: 34, height: 44, vy: 0, grounded: true };
+
+let running = false;
+let paused = false;
+let gameOver = false;
+let elapsed = 0;
+let distance = 0;
+let rewind = 100;
+let rewinding = false;
+let speed = 300;
+let spawnTimer = 0;
+let history = [];
+let bestDistance = 0;
+let obstacles = [];
+let particles = [];
+
 const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
 const overlay = document.getElementById("startOverlay");
 const pauseOverlay = document.getElementById("pauseOverlay");
 const startButton = document.getElementById("startButton");
@@ -14,20 +30,6 @@ const bestValue = document.getElementById("bestValue");
 const statusText = document.getElementById("statusText");
 const statusDot = document.querySelector(".status-dot");
 
-const world = { width: 960, height: 540, ground: 430 };
-let running = false;
-let paused = false;
-let gameOver = false;
-let elapsed = 0;
-let distance = 0;
-let rewind = 100;
-let rewinding = false;
-let speed = 300;
-let lastTime = 0;
-let spawnTimer = 0;
-let history = [];
-let bestDistance = 0;
-
 try {
   bestDistance = Number.parseInt(localStorage.getItem("timeJumpBest") || "0", 10);
 } catch (_) {
@@ -35,9 +37,10 @@ try {
 }
 bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
 
-const player = { x: 170, y: world.ground - 44, width: 34, height: 44, vy: 0, grounded: true };
-let obstacles = [];
-let particles = [];
+function setStatus(label, state) {
+  statusText.textContent = label;
+  statusDot.dataset.state = state;
+}
 
 function reset() {
   elapsed = 0;
@@ -70,13 +73,6 @@ function start() {
   overlay.querySelector("p:last-of-type").textContent = "Run, jump, and rewind the timeline to escape the void.";
   startButton.querySelector("span").textContent = "Start run";
   overlay.classList.add("hidden");
-  lastTime = performance.now();
-  requestAnimationFrame(loop);
-}
-
-function setStatus(label, state) {
-  statusText.textContent = label;
-  statusDot.dataset.state = state;
 }
 
 function jump() {
@@ -105,10 +101,6 @@ function togglePause() {
   pauseButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
   pauseOverlay.classList.toggle("hidden", !paused);
   pauseOverlay.setAttribute("aria-hidden", String(!paused));
-  if (!paused) {
-    lastTime = performance.now();
-    requestAnimationFrame(loop);
-  }
 }
 
 function spawnObstacle() {
@@ -134,7 +126,7 @@ function emitParticles() {
   }
 }
 
-function update(dt) {
+function updateGame(dt) {
   elapsed += dt;
   speed = 300 + Math.min(elapsed * 3.5, 180);
 
@@ -159,7 +151,6 @@ function update(dt) {
       player.vy = 0;
       player.grounded = true;
     }
-
     if (player.grounded) emitParticles();
   }
 
@@ -213,119 +204,112 @@ function endGame() {
   }
   setStatus("Timeline lost", "over");
   overlay.querySelector(".eyebrow").textContent = "RUN TERMINATED";
-  overlay.querySelector("h1").textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
+  overlay.querySelector("h1").textContent = `${finalDistance.toString().padStart(4, "0")} m`;
   overlay.querySelector("p:last-of-type").textContent = "The timeline caught up. Rewind and try again.";
   startButton.querySelector("span").textContent = "Run again";
   overlay.classList.remove("hidden");
 }
 
-function drawBackground() {
-  const gradient = ctx.createLinearGradient(0, 0, 0, world.height);
-  gradient.addColorStop(0, "#11182d");
-  gradient.addColorStop(0.72, "#090d1b");
-  gradient.addColorStop(1, "#080a12");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, world.width, world.height);
+function drawBackground(graphics) {
+  graphics.fillStyle(0x11182d);
+  graphics.fillRect(0, 0, world.width, world.height);
 
-  ctx.save();
-  ctx.fillStyle = "rgba(191, 205, 255, .7)";
   for (let i = 0; i < 38; i += 1) {
     const x = (i * 83 - elapsed * 8) % world.width;
     const y = 46 + (i * 47) % 210;
-    const size = i % 7 === 0 ? 1.8 : 1;
-    ctx.globalAlpha = 0.35 + (i % 4) * 0.12;
-    ctx.fillRect(x < 0 ? x + world.width : x, y, size, size);
+    const size = i % 7 === 0 ? 2 : 1;
+    graphics.fillStyle(0xbfcdff, 0.7);
+    graphics.fillRect(x < 0 ? x + world.width : x, y, size, size);
   }
-  ctx.restore();
 
-  ctx.save();
-  ctx.translate(760 - elapsed * 2 % 80, 170);
-  const halo = ctx.createRadialGradient(0, 0, 8, 0, 0, 58);
-  halo.addColorStop(0, "rgba(157,130,255,.24)");
-  halo.addColorStop(0.28, "rgba(112,239,255,.12)");
-  halo.addColorStop(1, "rgba(112,239,255,0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, 58, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  graphics.fillStyle(0x9d82ff, 0.09);
+  graphics.fillCircle(760 - (elapsed * 2) % 80, 170, 58);
+  graphics.fillStyle(0x70efff, 0.06);
+  graphics.fillCircle(760 - (elapsed * 2) % 80, 170, 38);
 
-  ctx.save();
-  ctx.globalAlpha = 0.28;
-  ctx.strokeStyle = "#46527a";
-  ctx.lineWidth = 1;
+  graphics.lineStyle(1, 0x46527a, 0.28);
   for (let x = -(elapsed * 18 % 80); x < world.width; x += 80) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 180, world.ground); ctx.stroke();
+    graphics.beginPath();
+    graphics.moveTo(x, 0);
+    graphics.lineTo(x - 180, world.ground);
+    graphics.strokePath();
   }
   for (let y = 170; y < world.ground; y += 52) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(world.width, y); ctx.stroke();
+    graphics.beginPath();
+    graphics.moveTo(0, y);
+    graphics.lineTo(world.width, y);
+    graphics.strokePath();
   }
-  ctx.restore();
 
-  ctx.fillStyle = "#080b15";
-  ctx.fillRect(0, world.ground, world.width, world.height - world.ground);
-  ctx.fillStyle = "rgba(112,239,255,.18)";
-  ctx.fillRect(0, world.ground, world.width, 2);
+  graphics.fillStyle(0x080b15);
+  graphics.fillRect(0, world.ground, world.width, world.height - world.ground);
+  graphics.fillStyle(0x70efff, 0.18);
+  graphics.fillRect(0, world.ground, world.width, 2);
 }
 
-function drawPlayer() {
-  ctx.save();
+function drawPlayer(graphics) {
+  const color = rewinding ? 0xc1b3ff : 0x82edff;
   if (rewinding) {
-    ctx.shadowBlur = 28;
-    ctx.shadowColor = "#9d82ff";
+    graphics.lineStyle(3, 0x9d82ff, 0.35);
+    graphics.strokeRoundedRect(player.x - 4, player.y - 4, player.width + 8, player.height + 8, 11);
   }
-  ctx.fillStyle = rewinding ? "#c1b3ff" : "#82edff";
-  ctx.beginPath();
-  ctx.roundRect(player.x, player.y, player.width, player.height, 8);
-  ctx.fill();
-  ctx.fillStyle = "#10182b";
-  ctx.fillRect(player.x + 20, player.y + 10, 6, 6);
-  ctx.restore();
+  graphics.fillStyle(color);
+  graphics.fillRoundedRect(player.x, player.y, player.width, player.height, 8);
+  graphics.fillStyle(0x10182b);
+  graphics.fillRect(player.x + 20, player.y + 10, 6, 6);
 
   particles.forEach((particle) => {
-    ctx.globalAlpha = particle.life / 0.35;
-    ctx.fillStyle = rewinding ? "#9d82ff" : "#70efff";
-    ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+    graphics.fillStyle(rewinding ? 0x9d82ff : 0x70efff, particle.life / 0.35);
+    graphics.fillRect(particle.x, particle.y, particle.size, particle.size);
   });
-  ctx.globalAlpha = 1;
 }
 
-function drawObstacles() {
+function drawObstacles(graphics) {
   obstacles.forEach((obstacle) => {
-    ctx.save();
-    ctx.shadowBlur = 14;
-    ctx.shadowColor = "rgba(255,100,153,.55)";
-    ctx.fillStyle = "#d85c89";
-    ctx.beginPath();
-    ctx.roundRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 5);
-    ctx.fill();
-    ctx.fillStyle = "#ff91b5";
-    ctx.fillRect(obstacle.x + 7, obstacle.y + 8, 5, 5);
-    ctx.restore();
+    graphics.fillStyle(0xd85c89, 0.28);
+    graphics.fillRoundedRect(obstacle.x - 3, obstacle.y - 3, obstacle.width + 6, obstacle.height + 6, 8);
+    graphics.fillStyle(0xd85c89);
+    graphics.fillRoundedRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 5);
+    graphics.fillStyle(0xff91b5);
+    graphics.fillRect(obstacle.x + 7, obstacle.y + 8, 5, 5);
   });
 }
 
-function draw() {
-  drawBackground();
-  drawObstacles();
-  drawPlayer();
+function draw(graphics) {
+  graphics.clear();
+  drawBackground(graphics);
+  drawObstacles(graphics);
+  drawPlayer(graphics);
 
   distanceValue.textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
   rewindFill.style.width = `${rewind}%`;
   rewindValue.textContent = `${Math.ceil(rewind)}%`;
 }
 
-function loop(now) {
-  if (!running || paused) {
-    draw();
-    return;
+class TimeJumpScene extends Phaser.Scene {
+  constructor() {
+    super("TimeJump");
   }
-  const dt = Math.min((now - lastTime) / 1000, 0.032);
-  lastTime = now;
-  update(dt);
-  draw();
-  if (running) requestAnimationFrame(loop);
+
+  create() {
+    this.graphics = this.add.graphics();
+    draw(this.graphics);
+  }
+
+  update(_time, delta) {
+    if (running && !paused) updateGame(Math.min(delta / 1000, 0.032));
+    draw(this.graphics);
+  }
 }
+
+new Phaser.Game({
+  type: Phaser.CANVAS,
+  canvas,
+  width: world.width,
+  height: world.height,
+  backgroundColor: "#090d1b",
+  scene: TimeJumpScene,
+});
 
 startButton.addEventListener("click", start);
 pauseButton.addEventListener("click", togglePause);
@@ -358,5 +342,3 @@ window.addEventListener("keyup", (event) => {
   if (event.code === "ShiftLeft" || event.code === "ShiftRight") setRewind(false);
 });
 canvas.addEventListener("pointerdown", jump);
-
-draw();
