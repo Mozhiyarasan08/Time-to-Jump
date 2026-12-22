@@ -390,6 +390,27 @@ function drawPlatforms(graphics) {
   });
 }
 
+function drawMovementHistory(graphics) {
+  const trailFrames = [];
+  const firstFrame = Math.max(0, history.length - 24);
+
+  for (let index = firstFrame; index < history.length; index += 3) {
+    const frame = history[index];
+    const previous = trailFrames[trailFrames.length - 1];
+    if (previous && Math.abs(frame.x - previous.x) < 4 && Math.abs(frame.y - previous.y) < 4) continue;
+    trailFrames.push(frame);
+  }
+
+  trailFrames.forEach((frame, index) => {
+    const opacity = 0.08 + 0.12 * ((index + 1) / trailFrames.length);
+    const color = rewinding ? 0x9d82ff : 0x70efff;
+    graphics.fillStyle(color, opacity * 0.4);
+    graphics.fillRoundedRect(frame.x, frame.y, player.width, player.height, 8);
+    graphics.lineStyle(1, color, opacity);
+    graphics.strokeRoundedRect(frame.x, frame.y, player.width, player.height, 8);
+  });
+}
+
 function drawLevelObstacles(graphics) {
   levelObstacles.forEach((obstacle) => {
     graphics.fillStyle(0xff8a68, 0.2);
@@ -406,6 +427,7 @@ function draw(graphics) {
   graphics.clear();
   drawBackground(graphics);
   drawPlatforms(graphics);
+  drawMovementHistory(graphics);
   drawLevelObstacles(graphics);
   drawObstacles(graphics);
   drawPlayerEffects(graphics);
