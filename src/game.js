@@ -128,6 +128,7 @@ const touchJumpButton = document.getElementById("touchJumpButton");
 const touchRewindButton = document.getElementById("touchRewindButton");
 const distanceValue = document.getElementById("distanceValue");
 const scoreValue = document.getElementById("scoreValue");
+const timerValue = document.getElementById("timerValue");
 const rewindFill = document.getElementById("rewindFill");
 const rewindValue = document.getElementById("rewindValue");
 const bestValue = document.getElementById("bestValue");
@@ -160,6 +161,13 @@ bestScoreValue.textContent = formatScore(bestScore);
 
 function formatScore(value) {
   return Math.floor(value).toString().padStart(6, "0");
+}
+
+function formatElapsedTime(seconds) {
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, "0")}:${remainingSeconds.toString().padStart(2, "0")}`;
 }
 
 function setStatus(label, state) {
@@ -781,6 +789,7 @@ function draw(graphics) {
 
   distanceValue.textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
   scoreValue.textContent = formatScore(score);
+  timerValue.textContent = formatElapsedTime(elapsed);
   rewindFill.style.width = `${rewind}%`;
   rewindValue.textContent = `${Math.ceil(rewind)}%`;
   updateObjectiveUi();
