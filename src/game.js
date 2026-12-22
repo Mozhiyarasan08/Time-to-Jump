@@ -3,6 +3,11 @@ const platformLayout = [
   { x: 285, y: 340, width: 160, height: 14 },
   { x: 560, y: 285, width: 150, height: 14 },
 ];
+const levelObstacles = [
+  { x: 455, y: world.ground - 42, width: 40, height: 42 },
+  { x: 745, y: world.ground - 58, width: 46, height: 58 },
+  { x: 615, y: platformLayout[1].y - 34, width: 32, height: 34 },
+];
 const player = {
   x: 170,
   y: world.ground - 44,
@@ -281,17 +286,12 @@ function updateGame(dt) {
   particles = particles.filter((particle) => particle.life > 0);
 
   if (!rewinding) {
-    for (const obstacle of obstacles) {
-      if (
-        player.x + player.width - 7 > obstacle.x &&
-        player.x + 7 < obstacle.x + obstacle.width &&
-        player.y + player.height - 5 > obstacle.y &&
-        player.y + 5 < obstacle.y + obstacle.height
-      ) {
-        endGame();
-        break;
-      }
-    }
+    const overlapsPlayer = (obstacle) =>
+      player.x + player.width - 7 > obstacle.x &&
+      player.x + 7 < obstacle.x + obstacle.width &&
+      player.y + player.height - 5 > obstacle.y &&
+      player.y + 5 < obstacle.y + obstacle.height;
+    if (levelObstacles.some(overlapsPlayer) || obstacles.some(overlapsPlayer)) endGame();
   }
 }
 
@@ -390,10 +390,23 @@ function drawPlatforms(graphics) {
   });
 }
 
+function drawLevelObstacles(graphics) {
+  levelObstacles.forEach((obstacle) => {
+    graphics.fillStyle(0xff8a68, 0.2);
+    graphics.fillRoundedRect(obstacle.x - 4, obstacle.y - 4, obstacle.width + 8, obstacle.height + 8, 7);
+    graphics.fillStyle(0xb84d68);
+    graphics.fillRoundedRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height, 5);
+    graphics.fillStyle(0xffc27a);
+    graphics.fillRect(obstacle.x + 6, obstacle.y + 7, obstacle.width - 12, 3);
+    graphics.fillRect(obstacle.x + 6, obstacle.y + 16, obstacle.width - 12, 2);
+  });
+}
+
 function draw(graphics) {
   graphics.clear();
   drawBackground(graphics);
   drawPlatforms(graphics);
+  drawLevelObstacles(graphics);
   drawObstacles(graphics);
   drawPlayerEffects(graphics);
 
