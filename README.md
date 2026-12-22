@@ -22,4 +22,4 @@ Open `http://localhost:3000`.
 
 ## Player
 
-The player sprite is generated at runtime in Phaser, so no image asset is required. Adjust its size and movement tuning in the `player` object in `src/game.js`: `width`, `height`, `runSpeed`, `maxRunSpeed`, `moveSpeed`, `jumpVelocity`, `gravity`, `jumpBufferDuration`, `jumpHoldDuration`, `jumpHoldGravityScale`, and `rewindRate`. Jump input is buffered briefly before landing, and holding jump reduces gravity during takeoff for a higher leap.
+The player sprite is generated at runtime in Phaser, so no image asset is required. Phaser Arcade Physics handles gravity, ground collision, and world bounds. Adjust its size and movement tuning in the `player` object in `src/game.js`: `width`, `height`, `runSpeed`, `maxRunSpeed`, `moveSpeed`, `jumpVelocity`, `gravity`, `jumpBufferDuration`, `jumpHoldDuration`, `jumpHoldGravityScale`, and `rewindRate`. Jump input is buffered briefly before landing, and holding jump reduces gravity during takeoff for a higher leap.

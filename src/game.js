@@ -36,6 +36,7 @@ let obstacles = [];
 let particles = [];
 const movementInputs = new Set();
 const jumpInputs = new Set();
+let gameScene = null;
 
 const canvas = document.getElementById("gameCanvas");
 const overlay = document.getElementById("startOverlay");
@@ -79,6 +80,7 @@ function reset() {
   history = [];
   rewinding = false;
   gameOver = false;
+  player.x = 170;
   player.y = world.ground - player.height;
   player.vx = 0;
   player.vy = 0;
@@ -86,6 +88,7 @@ function reset() {
   player.jumpHeld = false;
   player.jumpBufferRemaining = 0;
   player.jumpHoldRemaining = 0;
+  if (gameScene) gameScene.resetPlayerBody();
   setStatus("Running", "running");
 }
 
@@ -93,6 +96,7 @@ function start() {
   reset();
   running = true;
   paused = false;
+  if (gameScene) gameScene.physics.world.resume();
   pauseButton.disabled = false;
   pauseButton.setAttribute("aria-pressed", "false");
   pauseButton.setAttribute("aria-label", "Pause game");
@@ -122,16 +126,18 @@ function releaseJump(input) {
 }
 
 function tryStartJump() {
-  if (!player.grounded || player.jumpBufferRemaining <= 0) return;
+  if (!gameScene || !player.grounded || player.jumpBufferRemaining <= 0) return;
   player.vy = player.jumpVelocity;
   player.grounded = false;
   player.jumpBufferRemaining = 0;
   player.jumpHoldRemaining = player.jumpHeld ? player.jumpHoldDuration : 0;
+  gameScene.playerSprite.body.setVelocityY(player.jumpVelocity);
 }
 
 function setRewind(active) {
   if (!running || paused || gameOver) return;
   rewinding = active && rewind > 0;
+  if (gameScene) gameScene.setPlayerRewinding(rewinding);
   setStatus(rewinding ? "Rewinding" : "Running", rewinding ? "rewinding" : "running");
 }
 
@@ -158,12 +164,19 @@ function bindTouchMovement(button, input) {
 
 function togglePause() {
   if (!running) return;
+  if (!paused && rewinding) {
+    rewinding = false;
+    if (gameScene) gameScene.setPlayerRewinding(false);
+  }
   paused = !paused;
   if (paused) {
     movementInputs.clear();
     jumpInputs.clear();
     player.jumpHeld = false;
     player.jumpHoldRemaining = 0;
+    if (gameScene) gameScene.physics.world.pause();
+  } else if (gameScene) {
+    gameScene.physics.world.resume();
   }
   setStatus(paused ? "Paused" : "Running", paused ? "paused" : "running");
   pauseButton.setAttribute("aria-pressed", String(paused));
@@ -210,6 +223,7 @@ function updateGame(dt) {
       player.grounded = frame.grounded;
       player.jumpBufferRemaining = frame.jumpBufferRemaining;
       player.jumpHoldRemaining = frame.jumpHoldRemaining;
+      gameScene.restorePlayerFrame(frame);
     }
     speed *= 0.55;
   } else {
@@ -217,21 +231,15 @@ function updateGame(dt) {
     const movingLeft = movementInputs.has("ArrowLeft") || movementInputs.has("KeyA") || movementInputs.has("touch-left");
     const movingRight = movementInputs.has("ArrowRight") || movementInputs.has("KeyD") || movementInputs.has("touch-right");
     player.vx = (Number(movingRight) - Number(movingLeft)) * player.moveSpeed;
-    player.x = Math.max(0, Math.min(world.width - player.width, player.x + player.vx * dt));
+    gameScene.playerSprite.body.setVelocityX(player.vx);
     player.jumpBufferRemaining = Math.max(0, player.jumpBufferRemaining - dt);
     tryStartJump();
-  }
 
-  if (!rewinding) {
     const holdingJump = player.jumpHeld && player.vy < 0 && player.jumpHoldRemaining > 0;
-    player.vy += player.gravity * (holdingJump ? player.jumpHoldGravityScale : 1) * dt;
+    gameScene.playerSprite.body.setGravityY(
+      holdingJump ? player.gravity * (player.jumpHoldGravityScale - 1) : 0,
+    );
     if (holdingJump) player.jumpHoldRemaining = Math.max(0, player.jumpHoldRemaining - dt);
-    player.y += player.vy * dt;
-    if (player.y >= world.ground - player.height) {
-      player.y = world.ground - player.height;
-      player.vy = 0;
-      player.grounded = true;
-    }
     if (player.grounded) {
       emitParticles();
       tryStartJump();
@@ -286,6 +294,7 @@ function updateGame(dt) {
 function endGame() {
   gameOver = true;
   running = false;
+  if (gameScene) gameScene.physics.world.pause();
   movementInputs.clear();
   jumpInputs.clear();
   player.jumpHeld = false;
@@ -387,7 +396,7 @@ class TimeJumpScene extends Phaser.Scene {
   create() {
     this.graphics = this.add.graphics();
     this.createPlayerTexture();
-    this.playerSprite = this.add.sprite(
+    this.playerSprite = this.physics.add.sprite(
       player.x + player.width / 2,
       player.y + player.height / 2,
       "time-jump-player",
@@ -404,15 +413,69 @@ class TimeJumpScene extends Phaser.Scene {
       .setData("jumpHoldDuration", player.jumpHoldDuration)
       .setData("jumpHoldGravityScale", player.jumpHoldGravityScale)
       .setData("rewindRate", player.rewindRate);
+    this.playerSprite.setCollideWorldBounds(true);
+
+    const ground = this.add.zone(
+      world.width / 2,
+      world.ground + (world.height - world.ground) / 2,
+      world.width,
+      world.height - world.ground,
+    );
+    this.physics.add.existing(ground, true);
+    this.physics.add.collider(this.playerSprite, ground);
+    this.physics.world.setBounds(0, 0, world.width, world.height);
+    if (paused || gameOver) this.physics.world.pause();
+
+    gameScene = this;
     draw(this.graphics);
   }
 
   update(_time, delta) {
+    if (!rewinding) this.syncPlayerState();
     if (running && !paused) updateGame(Math.min(delta / 1000, 0.032));
-    this.playerSprite
-      .setPosition(player.x + player.width / 2, player.y + player.height / 2)
-      .setTint(rewinding ? 0xc1b3ff : 0xffffff);
+    this.playerSprite.setTint(rewinding ? 0xc1b3ff : 0xffffff);
     draw(this.graphics);
+  }
+
+  syncPlayerState() {
+    const body = this.playerSprite.body;
+    player.x = this.playerSprite.x - player.width / 2;
+    player.y = this.playerSprite.y - player.height / 2;
+    player.vx = body.velocity.x;
+    player.vy = body.velocity.y;
+    player.grounded = body.blocked.down || body.touching.down ||
+      (Math.abs(player.y + player.height - world.ground) < 1 && body.velocity.y >= 0);
+  }
+
+  resetPlayerBody() {
+    const sprite = this.playerSprite;
+    sprite.setPosition(player.x + player.width / 2, player.y + player.height / 2);
+    sprite.body.reset(sprite.x, sprite.y);
+    sprite.body.setVelocity(0, 0);
+    sprite.body.setGravityY(0);
+    sprite.body.moves = true;
+  }
+
+  setPlayerRewinding(active) {
+    const body = this.playerSprite.body;
+    if (active) {
+      body.moves = false;
+      body.stop();
+      return;
+    }
+    body.reset(this.playerSprite.x, this.playerSprite.y);
+    body.setVelocity(player.vx, player.vy);
+    body.moves = true;
+  }
+
+  restorePlayerFrame(frame) {
+    this.playerSprite.setPosition(
+      frame.x + player.width / 2,
+      frame.y + player.height / 2,
+    );
+    this.playerSprite.body.reset(this.playerSprite.x, this.playerSprite.y);
+    this.playerSprite.body.setVelocity(frame.vx, frame.vy);
+    this.playerSprite.body.moves = false;
   }
 
   createPlayerTexture() {
@@ -441,6 +504,13 @@ new Phaser.Game({
   width: world.width,
   height: world.height,
   backgroundColor: "#090d1b",
+  physics: {
+    default: "arcade",
+    arcade: {
+      gravity: { y: player.gravity },
+      debug: false,
+    },
+  },
   scene: TimeJumpScene,
 });
 
@@ -497,6 +567,7 @@ window.addEventListener("blur", () => {
   jumpInputs.clear();
   player.jumpHeld = false;
   player.jumpHoldRemaining = 0;
+  if (rewinding && !paused) setRewind(false);
 });
 canvas.addEventListener("pointerdown", () => jump("canvas-pointer"));
 window.addEventListener("pointerup", () => releaseJump("canvas-pointer"));
