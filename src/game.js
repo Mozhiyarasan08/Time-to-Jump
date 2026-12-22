@@ -111,6 +111,8 @@ let bestDistance = 0;
 let bestScore = 0;
 let obstacles = [];
 let particles = [];
+let particleEmitTimer = 0;
+let lastObjectiveUiKey = "";
 const movementInputs = new Set();
 const jumpInputs = new Set();
 let gameScene = null;
@@ -179,21 +181,27 @@ function setStatus(label, state) {
 }
 
 function updateObjectiveUi() {
+  const distanceProgress = Math.min(Math.floor(distance), currentLevel.targetDistance);
+  const itemCount = collectedItemIds.length;
+  const renderKey = `${currentLevel.number}:${distanceProgress}:${itemCount}`;
+  if (renderKey === lastObjectiveUiKey) return;
+  lastObjectiveUiKey = renderKey;
+
   const objectives = [
     [objectiveUi.distance, distance >= currentLevel.targetDistance],
-    [objectiveUi.items, collectedItemIds.length === levelItems.length],
+    [objectiveUi.items, itemCount === levelItems.length],
   ];
   const completedCount = objectives.filter(([, complete]) => complete).length;
   objectiveUi.count.textContent = `${completedCount}/${objectives.length}`;
-  objectiveUi.distance.progress.textContent =
-    `${Math.min(Math.floor(distance), currentLevel.targetDistance)}/${currentLevel.targetDistance} m`;
-  objectiveUi.items.progress.textContent = `${collectedItemIds.length}/${levelItems.length}`;
+  objectiveUi.distance.progress.textContent = `${distanceProgress}/${currentLevel.targetDistance} m`;
+  objectiveUi.items.progress.textContent = `${itemCount}/${levelItems.length}`;
   objectives.forEach(([objective, complete]) => {
     objective.row.classList.toggle("is-complete", complete);
   });
 }
 
 function updateObjectiveProgress() {
+  let collectedNewItem = false;
   levelItems.forEach((item) => {
     if (collectedItemIds.includes(item.id)) return;
     const nearestX = Math.max(player.x, Math.min(item.x, player.x + player.width));
@@ -203,8 +211,10 @@ function updateObjectiveProgress() {
     if (offsetX * offsetX + offsetY * offsetY <= item.radius * item.radius) {
       collectedItemIds.push(item.id);
       score += CHRONO_CELL_SCORE;
+      collectedNewItem = true;
     }
   });
+  if (collectedNewItem) updateObjectiveUi();
 }
 
 function objectivesAreComplete() {
@@ -297,6 +307,7 @@ function reset(preserveScore = false) {
   spawnTimer = 0.8;
   obstacles = [];
   particles = [];
+  particleEmitTimer = 0;
   resetMovingHazards();
   history = [];
   rewindMode = REWIND_MODE.IDLE;
@@ -462,6 +473,7 @@ function captureTimelineFrame() {
     speed,
     spawnTimer,
     randomState,
+    particleEmitTimer,
     obstacles: obstacles.map((obstacle) => ({ ...obstacle })),
     movingHazards: movingHazards.map((hazard) => ({ ...hazard })),
     particles: particles.map((particle) => ({ ...particle })),
@@ -479,10 +491,12 @@ function restoreTimelineFrame(frame) {
   speed = frame.speed;
   spawnTimer = frame.spawnTimer;
   randomState = frame.randomState;
+  particleEmitTimer = frame.particleEmitTimer;
   obstacles = frame.obstacles.map((obstacle) => ({ ...obstacle }));
   movingHazards = frame.movingHazards.map((hazard) => ({ ...hazard }));
   particles = frame.particles.map((particle) => ({ ...particle }));
   collectedItemIds = [...frame.objectives.collectedItemIds];
+  updateObjectiveUi();
 }
 
 function playerOverlapsHazard(obstacle) {
@@ -543,6 +557,7 @@ function updateGame(dt) {
   history.push(captureTimelineFrame());
   if (history.length > 110) history.shift();
 
+  particleEmitTimer = Math.max(0, particleEmitTimer - dt);
   elapsed += dt;
   speed = player.runSpeed + Math.min(elapsed * 3.5, player.maxRunSpeed - player.runSpeed);
   rewind = Math.min(100, rewind + dt * 8);
@@ -560,13 +575,18 @@ function updateGame(dt) {
   );
   if (holdingJump) player.jumpHoldRemaining = Math.max(0, player.jumpHoldRemaining - dt);
   if (player.grounded) {
-    emitParticles();
+    if (particleEmitTimer === 0) {
+      emitParticles();
+      particleEmitTimer = 0.08;
+    }
     tryStartJump();
   }
 
   const previousWholeDistance = Math.floor(distance);
   distance += speed * dt * 0.02;
-  score += (Math.floor(distance) - previousWholeDistance) * POINTS_PER_METER;
+  const currentWholeDistance = Math.floor(distance);
+  score += (currentWholeDistance - previousWholeDistance) * POINTS_PER_METER;
+  if (currentWholeDistance !== previousWholeDistance) updateObjectiveUi();
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnObstacle();
