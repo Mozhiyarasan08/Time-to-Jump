@@ -18,6 +18,9 @@ const levels = [
       { x: 745, y: world.ground - 58, width: 46, height: 58 },
       { x: 615, y: 256, width: 32, height: 34 },
     ],
+    movingHazards: [
+      { x: 700, y: 240, width: 30, height: 26, amplitudeX: 30, amplitudeY: 14, frequency: 2.1, phase: 0.4 },
+    ],
   },
   {
     number: 2,
@@ -40,6 +43,10 @@ const levels = [
       { x: 625, y: 191, width: 32, height: 34 },
       { x: 870, y: world.ground - 42, width: 42, height: 42 },
     ],
+    movingHazards: [
+      { x: 520, y: 250, width: 28, height: 28, amplitudeX: 0, amplitudeY: 32, frequency: 2.5, phase: 0.2 },
+      { x: 690, y: 215, width: 30, height: 26, amplitudeX: 38, amplitudeY: 10, frequency: 1.8, phase: 1.1 },
+    ],
   },
 ];
 let currentLevelIndex = 0;
@@ -47,6 +54,18 @@ let currentLevel = levels[currentLevelIndex];
 let platformLayout = currentLevel.platforms;
 let levelItems = currentLevel.items;
 let levelObstacles = currentLevel.hazards;
+
+function createMovingHazards(level) {
+  return level.movingHazards.map((hazard) => ({
+    ...hazard,
+    originX: hazard.x,
+    originY: hazard.y,
+    x: hazard.x + Math.sin(hazard.phase) * hazard.amplitudeX,
+    y: hazard.y + Math.cos(hazard.phase) * hazard.amplitudeY,
+  }));
+}
+
+let movingHazards = createMovingHazards(currentLevel);
 const player = {
   x: 170,
   y: world.ground - 44,
@@ -221,6 +240,18 @@ function nextRandom() {
   return (randomState >>> 0) / 0x100000000;
 }
 
+function resetMovingHazards() {
+  movingHazards = createMovingHazards(currentLevel);
+}
+
+function updateMovingHazards(dt) {
+  movingHazards.forEach((hazard) => {
+    hazard.phase += hazard.frequency * dt;
+    hazard.x = hazard.originX + Math.sin(hazard.phase) * hazard.amplitudeX;
+    hazard.y = hazard.originY + Math.cos(hazard.phase) * hazard.amplitudeY;
+  });
+}
+
 function reset() {
   movementInputs.clear();
   jumpInputs.clear();
@@ -233,6 +264,7 @@ function reset() {
   spawnTimer = 0.8;
   obstacles = [];
   particles = [];
+  resetMovingHazards();
   history = [];
   rewindMode = REWIND_MODE.IDLE;
   autoRewindStartElapsed = 0;
@@ -395,6 +427,7 @@ function captureTimelineFrame() {
     spawnTimer,
     randomState,
     obstacles: obstacles.map((obstacle) => ({ ...obstacle })),
+    movingHazards: movingHazards.map((hazard) => ({ ...hazard })),
     particles: particles.map((particle) => ({ ...particle })),
     objectives: {
       collectedItemIds: [...collectedItemIds],
@@ -410,6 +443,7 @@ function restoreTimelineFrame(frame) {
   spawnTimer = frame.spawnTimer;
   randomState = frame.randomState;
   obstacles = frame.obstacles.map((obstacle) => ({ ...obstacle }));
+  movingHazards = frame.movingHazards.map((hazard) => ({ ...hazard }));
   particles = frame.particles.map((particle) => ({ ...particle }));
   collectedItemIds = [...frame.objectives.collectedItemIds];
 }
@@ -424,7 +458,9 @@ function playerOverlapsHazard(obstacle) {
 }
 
 function playerIsInDanger() {
-  return levelObstacles.some(playerOverlapsHazard) || obstacles.some(playerOverlapsHazard);
+  return levelObstacles.some(playerOverlapsHazard) ||
+    movingHazards.some(playerOverlapsHazard) ||
+    obstacles.some(playerOverlapsHazard);
 }
 
 function stopRewind() {
@@ -508,6 +544,7 @@ function updateGame(dt) {
   });
   particles = particles.filter((particle) => particle.life > 0);
 
+  updateMovingHazards(dt);
   if (playerIsInDanger()) {
     startAutomaticRewind();
     return;
@@ -686,6 +723,24 @@ function drawLevelObstacles(graphics) {
   });
 }
 
+function drawMovingHazards(graphics) {
+  movingHazards.forEach((hazard) => {
+    const centerX = hazard.x + hazard.width / 2;
+    const centerY = hazard.y + hazard.height / 2;
+    const radius = Math.max(hazard.width, hazard.height) * 0.72;
+    graphics.fillStyle(0xffc27a, 0.12);
+    graphics.fillCircle(centerX, centerY, radius + 7);
+    graphics.lineStyle(1, 0xffc27a, 0.42);
+    graphics.strokeCircle(centerX, centerY, radius + 3);
+    graphics.fillStyle(0x8f465e);
+    graphics.fillRoundedRect(hazard.x, hazard.y, hazard.width, hazard.height, 7);
+    graphics.lineStyle(2, 0xffd596, 0.95);
+    graphics.strokeRoundedRect(hazard.x, hazard.y, hazard.width, hazard.height, 7);
+    graphics.fillStyle(0xffedc4, 0.95);
+    graphics.fillCircle(centerX, centerY, 3);
+  });
+}
+
 function draw(graphics) {
   graphics.clear();
   drawBackground(graphics);
@@ -693,6 +748,7 @@ function draw(graphics) {
   drawLevelItems(graphics);
   drawMovementHistory(graphics);
   drawLevelObstacles(graphics);
+  drawMovingHazards(graphics);
   drawObstacles(graphics);
   drawPlayerEffects(graphics);
 
