@@ -15,11 +15,11 @@ Open `http://localhost:3000`.
 ## Controls
 
 - `Left` / `Right` Arrow or `A` / `D`: Move
-- `Space` or `Arrow Up`: Jump
+- `Space` or `Arrow Up`: Jump (hold for a higher leap; tap for a short hop)
 - `Shift`: Rewind
 - `P` or `Escape`: Pause
 - Enter: Start or restart
 
 ## Player
 
-The player sprite is generated at runtime in Phaser, so no image asset is required. Adjust its size and movement tuning in the `player` object in `src/game.js`: `width`, `height`, `runSpeed`, `maxRunSpeed`, `jumpVelocity`, `gravity`, and `rewindRate`.
+The player sprite is generated at runtime in Phaser, so no image asset is required. Adjust its size and movement tuning in the `player` object in `src/game.js`: `width`, `height`, `runSpeed`, `maxRunSpeed`, `moveSpeed`, `jumpVelocity`, `gravity`, `jumpBufferDuration`, `jumpHoldDuration`, `jumpHoldGravityScale`, and `rewindRate`. Jump input is buffered briefly before landing, and holding jump reduces gravity during takeoff for a higher leap.

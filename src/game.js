@@ -7,11 +7,17 @@ const player = {
   vx: 0,
   vy: 0,
   grounded: true,
+  jumpHeld: false,
+  jumpBufferRemaining: 0,
+  jumpHoldRemaining: 0,
   moveSpeed: 360,
   runSpeed: 300,
   maxRunSpeed: 480,
   jumpVelocity: -680,
   gravity: 1550,
+  jumpBufferDuration: 0.12,
+  jumpHoldDuration: 0.18,
+  jumpHoldGravityScale: 0.45,
   rewindRate: 36,
 };
 
@@ -29,6 +35,7 @@ let bestDistance = 0;
 let obstacles = [];
 let particles = [];
 const movementInputs = new Set();
+const jumpInputs = new Set();
 
 const canvas = document.getElementById("gameCanvas");
 const overlay = document.getElementById("startOverlay");
@@ -61,6 +68,7 @@ function setStatus(label, state) {
 
 function reset() {
   movementInputs.clear();
+  jumpInputs.clear();
   elapsed = 0;
   distance = 0;
   rewind = 100;
@@ -75,6 +83,9 @@ function reset() {
   player.vx = 0;
   player.vy = 0;
   player.grounded = true;
+  player.jumpHeld = false;
+  player.jumpBufferRemaining = 0;
+  player.jumpHoldRemaining = 0;
   setStatus("Running", "running");
 }
 
@@ -89,21 +100,33 @@ function start() {
   pauseOverlay.setAttribute("aria-hidden", "true");
   overlay.querySelector(".eyebrow").textContent = "CHRONO TEST 01";
   overlay.querySelector("h1").textContent = "Outrun your past.";
-  overlay.querySelector("p:last-of-type").textContent = "Run, jump, and rewind the timeline to escape the void.";
+  overlay.querySelector("p:last-of-type").textContent = "Run, jump, and rewind the timeline to escape the void. Hold jump for a higher leap.";
   startButton.querySelector("span").textContent = "Start run";
   overlay.classList.add("hidden");
 }
 
-function jump() {
+function jump(input) {
   if (!running) {
     start();
-    return;
   }
-  if (paused || gameOver) return;
-  if (player.grounded) {
-    player.vy = player.jumpVelocity;
-    player.grounded = false;
-  }
+  if (paused || gameOver || rewinding) return;
+  jumpInputs.add(input);
+  player.jumpHeld = true;
+  player.jumpBufferRemaining = player.jumpBufferDuration;
+}
+
+function releaseJump(input) {
+  jumpInputs.delete(input);
+  player.jumpHeld = jumpInputs.size > 0;
+  if (!player.jumpHeld) player.jumpHoldRemaining = 0;
+}
+
+function tryStartJump() {
+  if (!player.grounded || player.jumpBufferRemaining <= 0) return;
+  player.vy = player.jumpVelocity;
+  player.grounded = false;
+  player.jumpBufferRemaining = 0;
+  player.jumpHoldRemaining = player.jumpHeld ? player.jumpHoldDuration : 0;
 }
 
 function setRewind(active) {
@@ -136,7 +159,12 @@ function bindTouchMovement(button, input) {
 function togglePause() {
   if (!running) return;
   paused = !paused;
-  if (paused) movementInputs.clear();
+  if (paused) {
+    movementInputs.clear();
+    jumpInputs.clear();
+    player.jumpHeld = false;
+    player.jumpHoldRemaining = 0;
+  }
   setStatus(paused ? "Paused" : "Running", paused ? "paused" : "running");
   pauseButton.setAttribute("aria-pressed", String(paused));
   pauseButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
@@ -180,6 +208,8 @@ function updateGame(dt) {
       player.vx = frame.vx;
       player.vy = frame.vy;
       player.grounded = frame.grounded;
+      player.jumpBufferRemaining = frame.jumpBufferRemaining;
+      player.jumpHoldRemaining = frame.jumpHoldRemaining;
     }
     speed *= 0.55;
   } else {
@@ -188,21 +218,36 @@ function updateGame(dt) {
     const movingRight = movementInputs.has("ArrowRight") || movementInputs.has("KeyD") || movementInputs.has("touch-right");
     player.vx = (Number(movingRight) - Number(movingLeft)) * player.moveSpeed;
     player.x = Math.max(0, Math.min(world.width - player.width, player.x + player.vx * dt));
+    player.jumpBufferRemaining = Math.max(0, player.jumpBufferRemaining - dt);
+    tryStartJump();
   }
 
   if (!rewinding) {
-    player.vy += player.gravity * dt;
+    const holdingJump = player.jumpHeld && player.vy < 0 && player.jumpHoldRemaining > 0;
+    player.vy += player.gravity * (holdingJump ? player.jumpHoldGravityScale : 1) * dt;
+    if (holdingJump) player.jumpHoldRemaining = Math.max(0, player.jumpHoldRemaining - dt);
     player.y += player.vy * dt;
     if (player.y >= world.ground - player.height) {
       player.y = world.ground - player.height;
       player.vy = 0;
       player.grounded = true;
     }
-    if (player.grounded) emitParticles();
+    if (player.grounded) {
+      emitParticles();
+      tryStartJump();
+    }
   }
 
   if (!rewinding) {
-    history.push({ x: player.x, y: player.y, vx: player.vx, vy: player.vy, grounded: player.grounded });
+    history.push({
+      x: player.x,
+      y: player.y,
+      vx: player.vx,
+      vy: player.vy,
+      grounded: player.grounded,
+      jumpBufferRemaining: player.jumpBufferRemaining,
+      jumpHoldRemaining: player.jumpHoldRemaining,
+    });
     if (history.length > 110) history.shift();
   }
 
@@ -242,6 +287,9 @@ function endGame() {
   gameOver = true;
   running = false;
   movementInputs.clear();
+  jumpInputs.clear();
+  player.jumpHeld = false;
+  player.jumpHoldRemaining = 0;
   pauseButton.disabled = true;
   pauseButton.setAttribute("aria-pressed", "false");
   const finalDistance = Math.floor(distance);
@@ -347,10 +395,14 @@ class TimeJumpScene extends Phaser.Scene {
     this.playerSprite
       .setDisplaySize(player.width, player.height)
       .setDepth(1)
+      .setData("moveSpeed", player.moveSpeed)
       .setData("runSpeed", player.runSpeed)
       .setData("maxRunSpeed", player.maxRunSpeed)
       .setData("jumpVelocity", player.jumpVelocity)
       .setData("gravity", player.gravity)
+      .setData("jumpBufferDuration", player.jumpBufferDuration)
+      .setData("jumpHoldDuration", player.jumpHoldDuration)
+      .setData("jumpHoldGravityScale", player.jumpHoldGravityScale)
       .setData("rewindRate", player.rewindRate);
     draw(this.graphics);
   }
@@ -399,7 +451,11 @@ bindTouchMovement(touchLeftButton, "touch-left");
 bindTouchMovement(touchRightButton, "touch-right");
 touchJumpButton.addEventListener("pointerdown", (event) => {
   event.preventDefault();
-  jump();
+  touchJumpButton.setPointerCapture(event.pointerId);
+  jump(`touch-jump-${event.pointerId}`);
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach((eventName) => {
+  touchJumpButton.addEventListener(eventName, (event) => releaseJump(`touch-jump-${event.pointerId}`));
 });
 touchRewindButton.addEventListener("pointerdown", (event) => {
   event.preventDefault();
@@ -420,7 +476,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.code === "Space" || event.code === "ArrowUp") {
     event.preventDefault();
-    jump();
+    if (!event.repeat) jump(event.code);
   }
   if (event.code === "Enter" && (!running || gameOver)) start();
   if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
@@ -433,7 +489,15 @@ window.addEventListener("keyup", (event) => {
   if (event.code === "ArrowLeft" || event.code === "KeyA" || event.code === "ArrowRight" || event.code === "KeyD") {
     setMovementInput(event.code, false);
   }
+  if (event.code === "Space" || event.code === "ArrowUp") releaseJump(event.code);
   if (event.code === "ShiftLeft" || event.code === "ShiftRight") setRewind(false);
 });
-window.addEventListener("blur", () => movementInputs.clear());
-canvas.addEventListener("pointerdown", jump);
+window.addEventListener("blur", () => {
+  movementInputs.clear();
+  jumpInputs.clear();
+  player.jumpHeld = false;
+  player.jumpHoldRemaining = 0;
+});
+canvas.addEventListener("pointerdown", () => jump("canvas-pointer"));
+window.addEventListener("pointerup", () => releaseJump("canvas-pointer"));
+window.addEventListener("pointercancel", () => releaseJump("canvas-pointer"));
