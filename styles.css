@@ -54,6 +54,12 @@ body::before {
   gap: 18px;
 }
 
+.score-records {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .best-score {
   display: grid;
   gap: 2px;
@@ -264,7 +270,8 @@ button kbd,
   pointer-events: none;
 }
 
-.hud-block { display: grid; gap: 5px; }
+.hud-block { display: flex; align-items: flex-start; gap: 22px; }
+.hud-stat { display: grid; gap: 5px; }
 .hud-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .18em; }
 .hud strong { font-size: 20px; letter-spacing: .06em; }
 

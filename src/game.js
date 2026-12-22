@@ -1,5 +1,7 @@
 const world = { width: 960, height: 540, ground: 430 };
 const REWIND_MODE = { IDLE: "idle", MANUAL: "manual", AUTOMATIC: "automatic" };
+const POINTS_PER_METER = 1;
+const CHRONO_CELL_SCORE = 100;
 const levels = [
   {
     number: 1,
@@ -94,6 +96,7 @@ let gameOver = false;
 let levelComplete = false;
 let elapsed = 0;
 let distance = 0;
+let score = 0;
 let rewind = 100;
 let rewindMode = REWIND_MODE.IDLE;
 let rewindEffectTime = 0;
@@ -104,6 +107,7 @@ let speed = player.runSpeed;
 let spawnTimer = 0;
 let history = [];
 let bestDistance = 0;
+let bestScore = 0;
 let obstacles = [];
 let particles = [];
 const movementInputs = new Set();
@@ -123,9 +127,11 @@ const touchRightButton = document.getElementById("touchRightButton");
 const touchJumpButton = document.getElementById("touchJumpButton");
 const touchRewindButton = document.getElementById("touchRewindButton");
 const distanceValue = document.getElementById("distanceValue");
+const scoreValue = document.getElementById("scoreValue");
 const rewindFill = document.getElementById("rewindFill");
 const rewindValue = document.getElementById("rewindValue");
 const bestValue = document.getElementById("bestValue");
+const bestScoreValue = document.getElementById("bestScoreValue");
 const statusText = document.getElementById("statusText");
 const statusDot = document.querySelector(".status-dot");
 const objectiveUi = {
@@ -144,10 +150,17 @@ const objectiveUi = {
 
 try {
   bestDistance = Number.parseInt(localStorage.getItem("timeJumpBest") || "0", 10);
+  bestScore = Number.parseInt(localStorage.getItem("timeJumpBestScore") || "0", 10);
 } catch (_) {
   bestDistance = 0;
+  bestScore = 0;
 }
 bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
+bestScoreValue.textContent = formatScore(bestScore);
+
+function formatScore(value) {
+  return Math.floor(value).toString().padStart(6, "0");
+}
 
 function setStatus(label, state) {
   statusText.textContent = label;
@@ -179,6 +192,7 @@ function updateObjectiveProgress() {
     const offsetY = item.y - nearestY;
     if (offsetX * offsetX + offsetY * offsetY <= item.radius * item.radius) {
       collectedItemIds.push(item.id);
+      score += CHRONO_CELL_SCORE;
     }
   });
 }
@@ -203,10 +217,11 @@ function selectLevel(index) {
 }
 
 function handlePrimaryAction() {
-  if (levelComplete && currentLevelIndex < levels.length - 1) {
+  const continuingCampaign = levelComplete && currentLevelIndex < levels.length - 1;
+  if (continuingCampaign) {
     selectLevel(currentLevelIndex + 1);
   }
-  start();
+  start(continuingCampaign);
 }
 
 function isRewinding() {
@@ -252,12 +267,13 @@ function updateMovingHazards(dt) {
   });
 }
 
-function reset() {
+function reset(preserveScore = false) {
   movementInputs.clear();
   jumpInputs.clear();
   seedRandom();
   elapsed = 0;
   distance = 0;
+  if (!preserveScore) score = 0;
   rewind = 100;
   rewindEffectTime = 0;
   speed = player.runSpeed;
@@ -284,8 +300,8 @@ function reset() {
   updateObjectiveUi();
 }
 
-function start() {
-  reset();
+function start(preserveScore = false) {
+  reset(preserveScore);
   running = true;
   paused = false;
   if (gameScene) gameScene.physics.world.resume();
@@ -297,7 +313,7 @@ function start() {
   overlay.querySelector(".eyebrow").textContent = `LEVEL ${currentLevel.number} // CHRONO TEST`;
   overlay.querySelector("h1").textContent = "Outrun your past.";
   overlay.querySelector("p:last-of-type").textContent =
-    `Reach ${currentLevel.targetDistance} m and collect all ${levelItems.length} chrono cells. Use the platforms to cross hazards. Hold jump for a higher leap.`;
+    `Reach ${currentLevel.targetDistance} m and collect all ${levelItems.length} chrono cells. Earn 1 point per meter and 100 per cell. Use platforms to cross hazards; hold jump for a higher leap.`;
   startButton.querySelector("span").textContent = `Start Level ${currentLevel.number}`;
   overlay.classList.add("hidden");
 }
@@ -423,6 +439,7 @@ function captureTimelineFrame() {
     },
     elapsed,
     distance,
+    score,
     speed,
     spawnTimer,
     randomState,
@@ -439,6 +456,7 @@ function restoreTimelineFrame(frame) {
   Object.assign(player, frame.player);
   elapsed = frame.elapsed;
   distance = frame.distance;
+  score = frame.score;
   speed = frame.speed;
   spawnTimer = frame.spawnTimer;
   randomState = frame.randomState;
@@ -527,7 +545,9 @@ function updateGame(dt) {
     tryStartJump();
   }
 
+  const previousWholeDistance = Math.floor(distance);
   distance += speed * dt * 0.02;
+  score += (Math.floor(distance) - previousWholeDistance) * POINTS_PER_METER;
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnObstacle();
@@ -552,13 +572,20 @@ function updateGame(dt) {
   if (objectivesAreComplete()) completeLevel();
 }
 
-function updateBestDistance() {
+function updateBestRecords() {
   const finalDistance = Math.floor(distance);
   if (finalDistance > bestDistance) {
     bestDistance = finalDistance;
     bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
     try {
       localStorage.setItem("timeJumpBest", String(bestDistance));
+    } catch (_) {}
+  }
+  if (score > bestScore) {
+    bestScore = score;
+    bestScoreValue.textContent = formatScore(bestScore);
+    try {
+      localStorage.setItem("timeJumpBestScore", String(bestScore));
     } catch (_) {}
   }
 }
@@ -575,7 +602,7 @@ function completeLevel() {
   pauseButton.setAttribute("aria-pressed", "false");
   pauseOverlay.classList.add("hidden");
   pauseOverlay.setAttribute("aria-hidden", "true");
-  updateBestDistance();
+  updateBestRecords();
   setStatus("Level complete", "complete");
   overlay.querySelector(".eyebrow").textContent =
     currentLevelIndex === levels.length - 1 ? "ALL LEVELS COMPLETE" : `LEVEL ${currentLevel.number} COMPLETE`;
@@ -600,7 +627,7 @@ function endGame() {
   pauseButton.disabled = true;
   pauseButton.setAttribute("aria-pressed", "false");
   const finalDistance = Math.floor(distance);
-  updateBestDistance();
+  updateBestRecords();
   setStatus("Timeline lost", "over");
   overlay.querySelector(".eyebrow").textContent = "RUN TERMINATED";
   overlay.querySelector("h1").textContent = `${finalDistance.toString().padStart(4, "0")} m`;
@@ -753,6 +780,7 @@ function draw(graphics) {
   drawPlayerEffects(graphics);
 
   distanceValue.textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
+  scoreValue.textContent = formatScore(score);
   rewindFill.style.width = `${rewind}%`;
   rewindValue.textContent = `${Math.ceil(rewind)}%`;
   updateObjectiveUi();

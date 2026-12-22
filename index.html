@@ -15,9 +15,15 @@
           <span>TIME JUMP</span>
         </div>
         <div class="top-actions">
-          <div class="best-score">
-            <span>Best</span>
-            <strong id="bestValue">0000 m</strong>
+          <div class="score-records">
+            <div class="best-score">
+              <span>Best distance</span>
+              <strong id="bestValue">0000 m</strong>
+            </div>
+            <div class="best-score">
+              <span>Best score</span>
+              <strong id="bestScoreValue">000000</strong>
+            </div>
           </div>
           <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game" aria-pressed="false" disabled>
             <span class="pause-icon" aria-hidden="true"></span>
@@ -40,7 +46,7 @@
           <div class="overlay-panel">
             <p class="eyebrow">LEVEL 1 // CHRONO TEST</p>
             <h1>Outrun your past.</h1>
-            <p>Reach 100 m and collect all 3 chrono cells. Use the platforms to cross hazards. Hold jump for a higher leap.</p>
+            <p>Reach 100 m and collect all 3 chrono cells. Earn 1 point per meter and 100 per cell. Use platforms to cross hazards; hold jump for a higher leap.</p>
             <button id="startButton" class="primary-button" type="button">
               <span>Start Level 1</span>
               <kbd>Enter</kbd>
@@ -50,8 +56,14 @@
 
         <div class="hud" aria-live="polite">
           <div class="hud-block">
-            <span class="hud-label">Distance</span>
-            <strong id="distanceValue">0000 m</strong>
+            <div class="hud-stat">
+              <span class="hud-label">Distance</span>
+              <strong id="distanceValue">0000 m</strong>
+            </div>
+            <div class="hud-stat">
+              <span class="hud-label">Score</span>
+              <strong id="scoreValue">000000</strong>
+            </div>
           </div>
           <div class="rewind-meter">
             <div class="rewind-heading">
