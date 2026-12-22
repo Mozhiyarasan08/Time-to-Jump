@@ -1,5 +1,17 @@
 const world = { width: 960, height: 540, ground: 430 };
-const player = { x: 170, y: world.ground - 44, width: 34, height: 44, vy: 0, grounded: true };
+const player = {
+  x: 170,
+  y: world.ground - 44,
+  width: 34,
+  height: 44,
+  vy: 0,
+  grounded: true,
+  runSpeed: 300,
+  maxRunSpeed: 480,
+  jumpVelocity: -680,
+  gravity: 1550,
+  rewindRate: 36,
+};
 
 let running = false;
 let paused = false;
@@ -8,7 +20,7 @@ let elapsed = 0;
 let distance = 0;
 let rewind = 100;
 let rewinding = false;
-let speed = 300;
+let speed = player.runSpeed;
 let spawnTimer = 0;
 let history = [];
 let bestDistance = 0;
@@ -46,7 +58,7 @@ function reset() {
   elapsed = 0;
   distance = 0;
   rewind = 100;
-  speed = 300;
+  speed = player.runSpeed;
   spawnTimer = 0.8;
   obstacles = [];
   particles = [];
@@ -82,7 +94,7 @@ function jump() {
   }
   if (paused || gameOver) return;
   if (player.grounded) {
-    player.vy = -680;
+    player.vy = player.jumpVelocity;
     player.grounded = false;
   }
 }
@@ -128,10 +140,10 @@ function emitParticles() {
 
 function updateGame(dt) {
   elapsed += dt;
-  speed = 300 + Math.min(elapsed * 3.5, 180);
+  speed = player.runSpeed + Math.min(elapsed * 3.5, player.maxRunSpeed - player.runSpeed);
 
   if (rewinding) {
-    rewind = Math.max(0, rewind - dt * 36);
+    rewind = Math.max(0, rewind - dt * player.rewindRate);
     if (history.length) {
       const frame = history.pop();
       player.y = frame.y;
@@ -144,7 +156,7 @@ function updateGame(dt) {
   }
 
   if (!rewinding) {
-    player.vy += 1550 * dt;
+    player.vy += player.gravity * dt;
     player.y += player.vy * dt;
     if (player.y >= world.ground - player.height) {
       player.y = world.ground - player.height;
@@ -247,16 +259,11 @@ function drawBackground(graphics) {
   graphics.fillRect(0, world.ground, world.width, 2);
 }
 
-function drawPlayer(graphics) {
-  const color = rewinding ? 0xc1b3ff : 0x82edff;
+function drawPlayerEffects(graphics) {
   if (rewinding) {
     graphics.lineStyle(3, 0x9d82ff, 0.35);
     graphics.strokeRoundedRect(player.x - 4, player.y - 4, player.width + 8, player.height + 8, 11);
   }
-  graphics.fillStyle(color);
-  graphics.fillRoundedRect(player.x, player.y, player.width, player.height, 8);
-  graphics.fillStyle(0x10182b);
-  graphics.fillRect(player.x + 20, player.y + 10, 6, 6);
 
   particles.forEach((particle) => {
     graphics.fillStyle(rewinding ? 0x9d82ff : 0x70efff, particle.life / 0.35);
@@ -279,7 +286,7 @@ function draw(graphics) {
   graphics.clear();
   drawBackground(graphics);
   drawObstacles(graphics);
-  drawPlayer(graphics);
+  drawPlayerEffects(graphics);
 
   distanceValue.textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
   rewindFill.style.width = `${rewind}%`;
@@ -293,12 +300,48 @@ class TimeJumpScene extends Phaser.Scene {
 
   create() {
     this.graphics = this.add.graphics();
+    this.createPlayerTexture();
+    this.playerSprite = this.add.sprite(
+      player.x + player.width / 2,
+      player.y + player.height / 2,
+      "time-jump-player",
+    );
+    this.playerSprite
+      .setDisplaySize(player.width, player.height)
+      .setDepth(1)
+      .setData("runSpeed", player.runSpeed)
+      .setData("maxRunSpeed", player.maxRunSpeed)
+      .setData("jumpVelocity", player.jumpVelocity)
+      .setData("gravity", player.gravity)
+      .setData("rewindRate", player.rewindRate);
     draw(this.graphics);
   }
 
   update(_time, delta) {
     if (running && !paused) updateGame(Math.min(delta / 1000, 0.032));
+    this.playerSprite
+      .setPosition(player.x + player.width / 2, player.y + player.height / 2)
+      .setTint(rewinding ? 0xc1b3ff : 0xffffff);
     draw(this.graphics);
+  }
+
+  createPlayerTexture() {
+    const textureGraphics = this.make.graphics({ x: 0, y: 0, add: false });
+    textureGraphics.fillStyle(0x42c7e8);
+    textureGraphics.fillRoundedRect(5, 3, 34, 48, 9);
+    textureGraphics.lineStyle(2, 0xc5f7ff, 1);
+    textureGraphics.strokeRoundedRect(5, 3, 34, 48, 9);
+    textureGraphics.fillStyle(0x10182b);
+    textureGraphics.fillRoundedRect(10, 11, 24, 14, 4);
+    textureGraphics.fillStyle(0x82edff);
+    textureGraphics.fillCircle(28, 18, 2);
+    textureGraphics.fillStyle(0x9d82ff);
+    textureGraphics.fillRoundedRect(10, 30, 24, 3, 1);
+    textureGraphics.fillStyle(0x10182b);
+    textureGraphics.fillRoundedRect(9, 46, 10, 8, 3);
+    textureGraphics.fillRoundedRect(25, 46, 10, 8, 3);
+    textureGraphics.generateTexture("time-jump-player", 44, 56);
+    textureGraphics.destroy();
   }
 }
 

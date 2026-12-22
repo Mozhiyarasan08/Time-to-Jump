@@ -18,3 +18,7 @@ Open `http://localhost:3000`.
 - `Shift`: Rewind
 - `P` or `Escape`: Pause
 - Enter: Start or restart
+
+## Player
+
+The player sprite is generated at runtime in Phaser, so no image asset is required. Adjust its size and movement tuning in the `player` object in `src/game.js`: `width`, `height`, `runSpeed`, `maxRunSpeed`, `jumpVelocity`, `gravity`, and `rewindRate`.
