@@ -1,12 +1,18 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const overlay = document.getElementById("startOverlay");
+const pauseOverlay = document.getElementById("pauseOverlay");
 const startButton = document.getElementById("startButton");
+const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
+const touchJumpButton = document.getElementById("touchJumpButton");
+const touchRewindButton = document.getElementById("touchRewindButton");
 const distanceValue = document.getElementById("distanceValue");
 const rewindFill = document.getElementById("rewindFill");
 const rewindValue = document.getElementById("rewindValue");
+const bestValue = document.getElementById("bestValue");
 const statusText = document.getElementById("statusText");
+const statusDot = document.querySelector(".status-dot");
 
 const world = { width: 960, height: 540, ground: 430 };
 let running = false;
@@ -20,6 +26,14 @@ let speed = 300;
 let lastTime = 0;
 let spawnTimer = 0;
 let history = [];
+let bestDistance = 0;
+
+try {
+  bestDistance = Number.parseInt(localStorage.getItem("timeJumpBest") || "0", 10);
+} catch (_) {
+  bestDistance = 0;
+}
+bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
 
 const player = { x: 170, y: world.ground - 44, width: 34, height: 44, vy: 0, grounded: true };
 let obstacles = [];
@@ -39,16 +53,30 @@ function reset() {
   player.y = world.ground - player.height;
   player.vy = 0;
   player.grounded = true;
-  statusText.textContent = "Running";
+  setStatus("Running", "running");
 }
 
 function start() {
   reset();
   running = true;
   paused = false;
+  pauseButton.disabled = false;
+  pauseButton.setAttribute("aria-pressed", "false");
+  pauseButton.setAttribute("aria-label", "Pause game");
+  pauseOverlay.classList.add("hidden");
+  pauseOverlay.setAttribute("aria-hidden", "true");
+  overlay.querySelector(".eyebrow").textContent = "CHRONO TEST 01";
+  overlay.querySelector("h1").textContent = "Outrun your past.";
+  overlay.querySelector("p:last-of-type").textContent = "Run, jump, and rewind the timeline to escape the void.";
+  startButton.querySelector("span").textContent = "Start run";
   overlay.classList.add("hidden");
   lastTime = performance.now();
   requestAnimationFrame(loop);
+}
+
+function setStatus(label, state) {
+  statusText.textContent = label;
+  statusDot.dataset.state = state;
 }
 
 function jump() {
@@ -64,14 +92,19 @@ function jump() {
 }
 
 function setRewind(active) {
-  if (running && !paused && !gameOver) rewinding = active && rewind > 0;
-  statusText.textContent = rewinding ? "Rewinding" : (paused ? "Paused" : "Running");
+  if (!running || paused || gameOver) return;
+  rewinding = active && rewind > 0;
+  setStatus(rewinding ? "Rewinding" : "Running", rewinding ? "rewinding" : "running");
 }
 
 function togglePause() {
   if (!running) return;
   paused = !paused;
-  statusText.textContent = paused ? "Paused" : "Running";
+  setStatus(paused ? "Paused" : "Running", paused ? "paused" : "running");
+  pauseButton.setAttribute("aria-pressed", String(paused));
+  pauseButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
+  pauseOverlay.classList.toggle("hidden", !paused);
+  pauseOverlay.setAttribute("aria-hidden", String(!paused));
   if (!paused) {
     lastTime = performance.now();
     requestAnimationFrame(loop);
@@ -168,7 +201,17 @@ function update(dt) {
 function endGame() {
   gameOver = true;
   running = false;
-  statusText.textContent = "Timeline lost";
+  pauseButton.disabled = true;
+  pauseButton.setAttribute("aria-pressed", "false");
+  const finalDistance = Math.floor(distance);
+  if (finalDistance > bestDistance) {
+    bestDistance = finalDistance;
+    bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
+    try {
+      localStorage.setItem("timeJumpBest", String(bestDistance));
+    } catch (_) {}
+  }
+  setStatus("Timeline lost", "over");
   overlay.querySelector(".eyebrow").textContent = "RUN TERMINATED";
   overlay.querySelector("h1").textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
   overlay.querySelector("p:last-of-type").textContent = "The timeline caught up. Rewind and try again.";
@@ -183,6 +226,29 @@ function drawBackground() {
   gradient.addColorStop(1, "#080a12");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, world.width, world.height);
+
+  ctx.save();
+  ctx.fillStyle = "rgba(191, 205, 255, .7)";
+  for (let i = 0; i < 38; i += 1) {
+    const x = (i * 83 - elapsed * 8) % world.width;
+    const y = 46 + (i * 47) % 210;
+    const size = i % 7 === 0 ? 1.8 : 1;
+    ctx.globalAlpha = 0.35 + (i % 4) * 0.12;
+    ctx.fillRect(x < 0 ? x + world.width : x, y, size, size);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(760 - elapsed * 2 % 80, 170);
+  const halo = ctx.createRadialGradient(0, 0, 8, 0, 0, 58);
+  halo.addColorStop(0, "rgba(157,130,255,.24)");
+  halo.addColorStop(0.28, "rgba(112,239,255,.12)");
+  halo.addColorStop(1, "rgba(112,239,255,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, 58, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   ctx.save();
   ctx.globalAlpha = 0.28;
@@ -263,6 +329,19 @@ function loop(now) {
 
 startButton.addEventListener("click", start);
 pauseButton.addEventListener("click", togglePause);
+resumeButton.addEventListener("click", togglePause);
+touchJumpButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  jump();
+});
+touchRewindButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  touchRewindButton.setPointerCapture(event.pointerId);
+  setRewind(true);
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach((eventName) => {
+  touchRewindButton.addEventListener(eventName, () => setRewind(false));
+});
 window.addEventListener("keydown", (event) => {
   if (event.code === "Space" || event.code === "ArrowUp") {
     event.preventDefault();

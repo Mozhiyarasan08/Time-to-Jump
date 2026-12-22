@@ -14,9 +14,15 @@
           <span class="brand-mark" aria-hidden="true"></span>
           <span>TIME JUMP</span>
         </div>
-        <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">
-          <span class="pause-icon" aria-hidden="true"></span>
-        </button>
+        <div class="top-actions">
+          <div class="best-score">
+            <span>Best</span>
+            <strong id="bestValue">0000 m</strong>
+          </div>
+          <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game" aria-pressed="false" disabled>
+            <span class="pause-icon" aria-hidden="true"></span>
+          </button>
+        </div>
       </header>
 
       <section class="game-card" aria-label="Time Jump game">
@@ -53,6 +59,23 @@
               <span id="rewindValue">100%</span>
             </div>
             <div class="meter-track"><span id="rewindFill"></span></div>
+          </div>
+        </div>
+
+        <div class="touch-controls" aria-label="Touch game controls">
+          <button id="touchJumpButton" class="touch-button jump-button" type="button">Jump</button>
+          <button id="touchRewindButton" class="touch-button rewind-button" type="button">Rewind</button>
+        </div>
+
+        <div id="pauseOverlay" class="overlay pause-overlay hidden" aria-hidden="true">
+          <div class="overlay-panel">
+            <p class="eyebrow">TIME FROZEN</p>
+            <h2>Take a breath.</h2>
+            <p>Your run is paused. The timeline will wait.</p>
+            <button id="resumeButton" class="primary-button" type="button">
+              <span>Resume run</span>
+              <kbd>P</kbd>
+            </button>
           </div>
         </div>
       </section>
