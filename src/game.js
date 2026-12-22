@@ -1,4 +1,8 @@
 const world = { width: 960, height: 540, ground: 430 };
+const platformLayout = [
+  { x: 285, y: 340, width: 160, height: 14 },
+  { x: 560, y: 285, width: 150, height: 14 },
+];
 const player = {
   x: 170,
   y: world.ground - 44,
@@ -377,9 +381,19 @@ function drawObstacles(graphics) {
   });
 }
 
+function drawPlatforms(graphics) {
+  platformLayout.forEach((platform) => {
+    graphics.fillStyle(0x222c49);
+    graphics.fillRoundedRect(platform.x, platform.y, platform.width, platform.height, 4);
+    graphics.fillStyle(0x70efff, 0.75);
+    graphics.fillRect(platform.x + 5, platform.y, platform.width - 10, 2);
+  });
+}
+
 function draw(graphics) {
   graphics.clear();
   drawBackground(graphics);
+  drawPlatforms(graphics);
   drawObstacles(graphics);
   drawPlayerEffects(graphics);
 
@@ -423,6 +437,17 @@ class TimeJumpScene extends Phaser.Scene {
     );
     this.physics.add.existing(ground, true);
     this.physics.add.collider(this.playerSprite, ground);
+    this.platformBodies = platformLayout.map((platform) => {
+      const platformZone = this.add.zone(
+        platform.x + platform.width / 2,
+        platform.y + platform.height / 2,
+        platform.width,
+        platform.height,
+      );
+      this.physics.add.existing(platformZone, true);
+      this.physics.add.collider(this.playerSprite, platformZone);
+      return platformZone;
+    });
     this.physics.world.setBounds(0, 0, world.width, world.height);
     if (paused || gameOver) this.physics.world.pause();
 
@@ -443,8 +468,15 @@ class TimeJumpScene extends Phaser.Scene {
     player.y = this.playerSprite.y - player.height / 2;
     player.vx = body.velocity.x;
     player.vy = body.velocity.y;
+    const standingOnPlatform = platformLayout.some((platform) =>
+      Math.abs(player.y + player.height - platform.y) < 1.5 &&
+      player.x + player.width > platform.x &&
+      player.x < platform.x + platform.width &&
+      body.velocity.y >= 0
+    );
     player.grounded = body.blocked.down || body.touching.down ||
-      (Math.abs(player.y + player.height - world.ground) < 1 && body.velocity.y >= 0);
+      (Math.abs(player.y + player.height - world.ground) < 1 && body.velocity.y >= 0) ||
+      standingOnPlatform;
   }
 
   resetPlayerBody() {
