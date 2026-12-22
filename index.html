@@ -40,7 +40,7 @@
           <div class="overlay-panel">
             <p class="eyebrow">LEVEL 1 // CHRONO TEST</p>
             <h1>Outrun your past.</h1>
-            <p>Reach 100 m, land on both steps, collect 3 chrono cells, and avoid hazards. Hold jump for a higher leap.</p>
+            <p>Reach 100 m, land on all 2 steps, collect 3 chrono cells, and avoid hazards. Hold jump for a higher leap.</p>
             <button id="startButton" class="primary-button" type="button">
               <span>Start Level 1</span>
               <kbd>Enter</kbd>
@@ -62,9 +62,9 @@
           </div>
         </div>
 
-        <aside class="objective-tracker" aria-label="Level 1 objectives">
+        <aside id="objectiveTracker" class="objective-tracker" aria-label="Level 1 objectives">
           <div class="objective-heading">
-            <span>LEVEL 1 OBJECTIVES</span>
+            <span id="objectiveTitle">LEVEL 1 OBJECTIVES</span>
             <strong id="objectiveCount">0/4</strong>
           </div>
           <ul>
@@ -75,7 +75,7 @@
             </li>
             <li id="objectivePlatformsRow" class="objective-row">
               <span class="objective-mark" aria-hidden="true"></span>
-              <span>Land on both steps</span>
+              <span id="objectivePlatformsLabel">Land on all 2 steps</span>
               <strong id="objectivePlatformsProgress">0/2</strong>
             </li>
             <li id="objectiveItemsRow" class="objective-row">
