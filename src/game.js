@@ -37,6 +37,8 @@ let elapsed = 0;
 let distance = 0;
 let rewind = 100;
 let rewinding = false;
+let automaticRewind = false;
+let autoRewindStartElapsed = 0;
 let randomState = 1;
 let speed = player.runSpeed;
 let spawnTimer = 0;
@@ -102,6 +104,8 @@ function reset() {
   particles = [];
   history = [];
   rewinding = false;
+  automaticRewind = false;
+  autoRewindStartElapsed = 0;
   gameOver = false;
   player.x = 170;
   player.y = world.ground - player.height;
@@ -169,7 +173,12 @@ function setRewind(active) {
     if (gameScene) gameScene.physics.world.resume();
   }
   if (!running || gameOver) return;
-  rewinding = active && rewind > 0 && history.length > 0;
+  if (!active) {
+    if (rewinding) stopRewind();
+    return;
+  }
+  automaticRewind = false;
+  rewinding = rewind > 0 && history.length > 0;
   if (gameScene) gameScene.setPlayerRewinding(rewinding);
   setStatus(rewinding ? "Rewinding" : "Running", rewinding ? "rewinding" : "running");
 }
@@ -179,7 +188,7 @@ function setMovementInput(input, active) {
     movementInputs.delete(input);
     return;
   }
-  if (paused || gameOver) return;
+  if (paused || gameOver || automaticRewind) return;
   if (!running) start();
   movementInputs.add(input);
 }
@@ -197,10 +206,7 @@ function bindTouchMovement(button, input) {
 
 function togglePause() {
   if (!running) return;
-  if (!paused && rewinding) {
-    rewinding = false;
-    if (gameScene) gameScene.setPlayerRewinding(false);
-  }
+  if (!paused && rewinding) stopRewind();
   paused = !paused;
   if (paused) {
     movementInputs.clear();
@@ -273,6 +279,42 @@ function restoreTimelineFrame(frame) {
   particles = frame.particles.map((particle) => ({ ...particle }));
 }
 
+function playerOverlapsHazard(obstacle) {
+  return (
+    player.x + player.width - 7 > obstacle.x &&
+    player.x + 7 < obstacle.x + obstacle.width &&
+    player.y + player.height - 5 > obstacle.y &&
+    player.y + 5 < obstacle.y + obstacle.height
+  );
+}
+
+function playerIsInDanger() {
+  return levelObstacles.some(playerOverlapsHazard) || obstacles.some(playerOverlapsHazard);
+}
+
+function stopRewind() {
+  rewinding = false;
+  automaticRewind = false;
+  if (gameScene) gameScene.setPlayerRewinding(false);
+  if (running && !gameOver) setStatus("Running", "running");
+}
+
+function startAutomaticRewind() {
+  if (rewind <= 0 || history.length === 0) {
+    endGame();
+    return;
+  }
+  movementInputs.clear();
+  jumpInputs.clear();
+  player.jumpHeld = false;
+  player.jumpHoldRemaining = 0;
+  automaticRewind = true;
+  autoRewindStartElapsed = elapsed;
+  rewinding = true;
+  gameScene.setPlayerRewinding(true);
+  setStatus("Rewinding", "rewinding");
+}
+
 function updateGame(dt) {
   if (rewinding) {
     rewind = Math.max(0, rewind - dt * player.rewindRate);
@@ -281,10 +323,16 @@ function updateGame(dt) {
       restoreTimelineFrame(frame);
       gameScene.restorePlayerFrame(frame.player);
     }
+    const safeToResume = automaticRewind &&
+      !playerIsInDanger() &&
+      autoRewindStartElapsed - elapsed >= 0.35;
+    if (safeToResume) {
+      stopRewind();
+      return;
+    }
     if (rewind === 0 || history.length === 0) {
-      rewinding = false;
-      gameScene.setPlayerRewinding(false);
-      setStatus("Running", "running");
+      if (automaticRewind && playerIsInDanger()) endGame();
+      else stopRewind();
     }
     return;
   }
@@ -330,17 +378,14 @@ function updateGame(dt) {
   });
   particles = particles.filter((particle) => particle.life > 0);
 
-  const overlapsPlayer = (obstacle) =>
-    player.x + player.width - 7 > obstacle.x &&
-    player.x + 7 < obstacle.x + obstacle.width &&
-    player.y + player.height - 5 > obstacle.y &&
-    player.y + 5 < obstacle.y + obstacle.height;
-  if (levelObstacles.some(overlapsPlayer) || obstacles.some(overlapsPlayer)) endGame();
+  if (playerIsInDanger()) startAutomaticRewind();
 }
 
 function endGame() {
   gameOver = true;
   running = false;
+  rewinding = false;
+  automaticRewind = false;
   if (gameScene) gameScene.physics.world.pause();
   movementInputs.clear();
   jumpInputs.clear();
@@ -648,11 +693,11 @@ touchRewindButton.addEventListener("pointerdown", (event) => {
 window.addEventListener("keydown", (event) => {
   if (event.code === "ArrowLeft" || event.code === "KeyA") {
     event.preventDefault();
-    setMovementInput(event.code, true);
+    if (!event.repeat) setMovementInput(event.code, true);
   }
   if (event.code === "ArrowRight" || event.code === "KeyD") {
     event.preventDefault();
-    setMovementInput(event.code, true);
+    if (!event.repeat) setMovementInput(event.code, true);
   }
   if (event.code === "Space" || event.code === "ArrowUp") {
     event.preventDefault();
@@ -677,7 +722,7 @@ window.addEventListener("blur", () => {
   jumpInputs.clear();
   player.jumpHeld = false;
   player.jumpHoldRemaining = 0;
-  if (rewinding && !paused) setRewind(false);
+  if (rewinding && !automaticRewind && !paused) setRewind(false);
 });
 canvas.addEventListener("pointerdown", () => jump("canvas-pointer"));
 window.addEventListener("pointerup", () => releaseJump("canvas-pointer"));
