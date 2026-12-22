@@ -286,8 +286,9 @@ button kbd,
     right: 16px;
     bottom: 16px;
     z-index: 2;
-    display: flex;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(76px, 1fr));
+    gap: 8px;
   }
   .touch-button {
     min-width: 76px;

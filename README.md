@@ -14,6 +14,7 @@ Open `http://localhost:3000`.
 
 ## Controls
 
+- `Left` / `Right` Arrow or `A` / `D`: Move
 - `Space` or `Arrow Up`: Jump
 - `Shift`: Rewind
 - `P` or `Escape`: Pause

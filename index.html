@@ -31,9 +31,9 @@
           width="960"
           height="540"
           role="img"
-          aria-label="Time Jump game. Use Space or Arrow Up to jump and Shift to rewind."
+          aria-label="Time Jump game. Use Left and Right Arrow or A and D to move, Space or Arrow Up to jump, and Shift to rewind."
         >
-          Your browser does not support HTML canvas. Use Space or Arrow Up to jump and Shift to rewind.
+          Your browser does not support HTML canvas. Use Left/Right Arrow or A/D to move, Space or Arrow Up to jump, and Shift to rewind.
         </canvas>
 
         <div id="startOverlay" class="overlay">
@@ -63,6 +63,8 @@
         </div>
 
         <div class="touch-controls" aria-label="Touch game controls">
+          <button id="touchLeftButton" class="touch-button move-button" type="button" aria-label="Move left">Left</button>
+          <button id="touchRightButton" class="touch-button move-button" type="button" aria-label="Move right">Right</button>
           <button id="touchJumpButton" class="touch-button jump-button" type="button">Jump</button>
           <button id="touchRewindButton" class="touch-button rewind-button" type="button">Rewind</button>
         </div>
@@ -81,6 +83,7 @@
       </section>
 
       <footer class="controls">
+        <div><kbd>← →</kbd><span>Move</span></div>
         <div><kbd>Space</kbd><span>Jump</span></div>
         <div><kbd>Shift</kbd><span>Rewind</span></div>
         <div class="status"><span class="status-dot"></span><span id="statusText">Ready</span></div>

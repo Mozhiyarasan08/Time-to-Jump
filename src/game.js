@@ -4,8 +4,10 @@ const player = {
   y: world.ground - 44,
   width: 34,
   height: 44,
+  vx: 0,
   vy: 0,
   grounded: true,
+  moveSpeed: 360,
   runSpeed: 300,
   maxRunSpeed: 480,
   jumpVelocity: -680,
@@ -26,6 +28,7 @@ let history = [];
 let bestDistance = 0;
 let obstacles = [];
 let particles = [];
+const movementInputs = new Set();
 
 const canvas = document.getElementById("gameCanvas");
 const overlay = document.getElementById("startOverlay");
@@ -33,6 +36,8 @@ const pauseOverlay = document.getElementById("pauseOverlay");
 const startButton = document.getElementById("startButton");
 const resumeButton = document.getElementById("resumeButton");
 const pauseButton = document.getElementById("pauseButton");
+const touchLeftButton = document.getElementById("touchLeftButton");
+const touchRightButton = document.getElementById("touchRightButton");
 const touchJumpButton = document.getElementById("touchJumpButton");
 const touchRewindButton = document.getElementById("touchRewindButton");
 const distanceValue = document.getElementById("distanceValue");
@@ -55,6 +60,7 @@ function setStatus(label, state) {
 }
 
 function reset() {
+  movementInputs.clear();
   elapsed = 0;
   distance = 0;
   rewind = 100;
@@ -66,6 +72,7 @@ function reset() {
   rewinding = false;
   gameOver = false;
   player.y = world.ground - player.height;
+  player.vx = 0;
   player.vy = 0;
   player.grounded = true;
   setStatus("Running", "running");
@@ -105,9 +112,31 @@ function setRewind(active) {
   setStatus(rewinding ? "Rewinding" : "Running", rewinding ? "rewinding" : "running");
 }
 
+function setMovementInput(input, active) {
+  if (!active) {
+    movementInputs.delete(input);
+    return;
+  }
+  if (paused || gameOver) return;
+  if (!running) start();
+  movementInputs.add(input);
+}
+
+function bindTouchMovement(button, input) {
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    setMovementInput(input, true);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((eventName) => {
+    button.addEventListener(eventName, () => setMovementInput(input, false));
+  });
+}
+
 function togglePause() {
   if (!running) return;
   paused = !paused;
+  if (paused) movementInputs.clear();
   setStatus(paused ? "Paused" : "Running", paused ? "paused" : "running");
   pauseButton.setAttribute("aria-pressed", String(paused));
   pauseButton.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
@@ -146,13 +175,19 @@ function updateGame(dt) {
     rewind = Math.max(0, rewind - dt * player.rewindRate);
     if (history.length) {
       const frame = history.pop();
+      player.x = frame.x;
       player.y = frame.y;
+      player.vx = frame.vx;
       player.vy = frame.vy;
       player.grounded = frame.grounded;
     }
     speed *= 0.55;
   } else {
     rewind = Math.min(100, rewind + dt * 8);
+    const movingLeft = movementInputs.has("ArrowLeft") || movementInputs.has("KeyA") || movementInputs.has("touch-left");
+    const movingRight = movementInputs.has("ArrowRight") || movementInputs.has("KeyD") || movementInputs.has("touch-right");
+    player.vx = (Number(movingRight) - Number(movingLeft)) * player.moveSpeed;
+    player.x = Math.max(0, Math.min(world.width - player.width, player.x + player.vx * dt));
   }
 
   if (!rewinding) {
@@ -166,8 +201,10 @@ function updateGame(dt) {
     if (player.grounded) emitParticles();
   }
 
-  history.push({ y: player.y, vy: player.vy, grounded: player.grounded });
-  if (history.length > 110) history.shift();
+  if (!rewinding) {
+    history.push({ x: player.x, y: player.y, vx: player.vx, vy: player.vy, grounded: player.grounded });
+    if (history.length > 110) history.shift();
+  }
 
   distance += speed * dt * 0.02;
   spawnTimer -= dt;
@@ -204,6 +241,7 @@ function updateGame(dt) {
 function endGame() {
   gameOver = true;
   running = false;
+  movementInputs.clear();
   pauseButton.disabled = true;
   pauseButton.setAttribute("aria-pressed", "false");
   const finalDistance = Math.floor(distance);
@@ -357,6 +395,8 @@ new Phaser.Game({
 startButton.addEventListener("click", start);
 pauseButton.addEventListener("click", togglePause);
 resumeButton.addEventListener("click", togglePause);
+bindTouchMovement(touchLeftButton, "touch-left");
+bindTouchMovement(touchRightButton, "touch-right");
 touchJumpButton.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   jump();
@@ -370,6 +410,14 @@ touchRewindButton.addEventListener("pointerdown", (event) => {
   touchRewindButton.addEventListener(eventName, () => setRewind(false));
 });
 window.addEventListener("keydown", (event) => {
+  if (event.code === "ArrowLeft" || event.code === "KeyA") {
+    event.preventDefault();
+    setMovementInput(event.code, true);
+  }
+  if (event.code === "ArrowRight" || event.code === "KeyD") {
+    event.preventDefault();
+    setMovementInput(event.code, true);
+  }
   if (event.code === "Space" || event.code === "ArrowUp") {
     event.preventDefault();
     jump();
@@ -382,6 +430,10 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Escape" || event.code === "KeyP") togglePause();
 });
 window.addEventListener("keyup", (event) => {
+  if (event.code === "ArrowLeft" || event.code === "KeyA" || event.code === "ArrowRight" || event.code === "KeyD") {
+    setMovementInput(event.code, false);
+  }
   if (event.code === "ShiftLeft" || event.code === "ShiftRight") setRewind(false);
 });
+window.addEventListener("blur", () => movementInputs.clear());
 canvas.addEventListener("pointerdown", jump);
