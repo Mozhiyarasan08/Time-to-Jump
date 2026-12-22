@@ -1,8 +1,8 @@
 const world = { width: 960, height: 540, ground: 430 };
 const REWIND_MODE = { IDLE: "idle", MANUAL: "manual", AUTOMATIC: "automatic" };
 const platformLayout = [
-  { x: 285, y: 340, width: 160, height: 14 },
-  { x: 560, y: 285, width: 150, height: 14 },
+  { x: 285, y: 360, width: 155, height: 14 },
+  { x: 485, y: 290, width: 155, height: 14 },
 ];
 const levelObstacles = [
   { x: 455, y: world.ground - 42, width: 40, height: 42 },
