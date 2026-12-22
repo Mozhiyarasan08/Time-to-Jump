@@ -329,9 +329,6 @@ button kbd,
   background: #6ee7bb;
   box-shadow: 0 0 8px rgba(110, 231, 187, .5);
 }
-.objective-row.is-failed { color: #ff91b5; }
-.objective-row.is-failed .objective-mark { border-color: #ff729e; }
-.objective-row.is-failed strong { color: #ff91b5; }
 
 .rewind-meter { width: 180px; }
 .rewind-heading {

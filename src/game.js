@@ -79,9 +79,7 @@ let rewind = 100;
 let rewindMode = REWIND_MODE.IDLE;
 let rewindEffectTime = 0;
 let autoRewindStartElapsed = 0;
-let platformLandings = [];
 let collectedItemIds = [];
-let hazardsAvoided = true;
 let randomState = 1;
 let speed = player.runSpeed;
 let spawnTimer = 0;
@@ -117,20 +115,11 @@ const objectiveUi = {
     row: document.getElementById("objectiveDistanceRow"),
     progress: document.getElementById("objectiveDistanceProgress"),
   },
-  platforms: {
-    row: document.getElementById("objectivePlatformsRow"),
-    progress: document.getElementById("objectivePlatformsProgress"),
-  },
   items: {
     row: document.getElementById("objectiveItemsRow"),
     progress: document.getElementById("objectiveItemsProgress"),
   },
-  hazards: {
-    row: document.getElementById("objectiveHazardsRow"),
-    progress: document.getElementById("objectiveHazardsProgress"),
-  },
   heading: document.getElementById("objectiveTitle"),
-  platformsLabel: document.getElementById("objectivePlatformsLabel"),
   tracker: document.getElementById("objectiveTracker"),
 };
 
@@ -148,39 +137,21 @@ function setStatus(label, state) {
 }
 
 function updateObjectiveUi() {
-  const landedPlatforms = platformLandings.filter(Boolean).length;
-  const hazardObjectiveComplete = levelComplete && hazardsAvoided;
   const objectives = [
     [objectiveUi.distance, distance >= currentLevel.targetDistance],
-    [objectiveUi.platforms, landedPlatforms === platformLayout.length],
     [objectiveUi.items, collectedItemIds.length === levelItems.length],
-    [objectiveUi.hazards, hazardObjectiveComplete],
   ];
   const completedCount = objectives.filter(([, complete]) => complete).length;
   objectiveUi.count.textContent = `${completedCount}/${objectives.length}`;
   objectiveUi.distance.progress.textContent =
     `${Math.min(Math.floor(distance), currentLevel.targetDistance)}/${currentLevel.targetDistance} m`;
-  objectiveUi.platforms.progress.textContent = `${landedPlatforms}/${platformLayout.length}`;
   objectiveUi.items.progress.textContent = `${collectedItemIds.length}/${levelItems.length}`;
-  objectiveUi.hazards.progress.textContent = hazardsAvoided
-    ? (levelComplete ? "CLEAR" : "SAFE")
-    : "HIT";
   objectives.forEach(([objective, complete]) => {
     objective.row.classList.toggle("is-complete", complete);
-    objective.row.classList.toggle("is-failed", objective === objectiveUi.hazards && !hazardsAvoided);
   });
 }
 
 function updateObjectiveProgress() {
-  platformLayout.forEach((platform, index) => {
-    const standingOnPlatform =
-      Math.abs(player.y + player.height - platform.y) < 1.5 &&
-      player.x + player.width > platform.x &&
-      player.x < platform.x + platform.width &&
-      player.grounded;
-    if (standingOnPlatform) platformLandings[index] = true;
-  });
-
   levelItems.forEach((item) => {
     if (collectedItemIds.includes(item.id)) return;
     const nearestX = Math.max(player.x, Math.min(item.x, player.x + player.width));
@@ -196,10 +167,7 @@ function updateObjectiveProgress() {
 function objectivesAreComplete() {
   return (
     distance >= currentLevel.targetDistance &&
-    platformLandings.length === platformLayout.length &&
-    platformLandings.every(Boolean) &&
-    collectedItemIds.length === levelItems.length &&
-    hazardsAvoided
+    collectedItemIds.length === levelItems.length
   );
 }
 
@@ -210,7 +178,6 @@ function selectLevel(index) {
   levelItems = currentLevel.items;
   levelObstacles = currentLevel.hazards;
   objectiveUi.heading.textContent = `LEVEL ${currentLevel.number} OBJECTIVES`;
-  objectiveUi.platformsLabel.textContent = `Land on all ${platformLayout.length} steps`;
   objectiveUi.tracker.setAttribute("aria-label", `Level ${currentLevel.number} objectives`);
   if (gameScene) gameScene.setPlatformLayout();
   updateObjectiveUi();
@@ -269,9 +236,7 @@ function reset() {
   history = [];
   rewindMode = REWIND_MODE.IDLE;
   autoRewindStartElapsed = 0;
-  platformLandings = platformLayout.map(() => false);
   collectedItemIds = [];
-  hazardsAvoided = true;
   gameOver = false;
   levelComplete = false;
   player.x = 170;
@@ -300,7 +265,7 @@ function start() {
   overlay.querySelector(".eyebrow").textContent = `LEVEL ${currentLevel.number} // CHRONO TEST`;
   overlay.querySelector("h1").textContent = "Outrun your past.";
   overlay.querySelector("p:last-of-type").textContent =
-    `Reach ${currentLevel.targetDistance} m, land on all ${platformLayout.length} steps, collect ${levelItems.length} chrono cells, and avoid hazards. Hold jump for a higher leap.`;
+    `Reach ${currentLevel.targetDistance} m and collect all ${levelItems.length} chrono cells. Use the platforms to cross hazards. Hold jump for a higher leap.`;
   startButton.querySelector("span").textContent = `Start Level ${currentLevel.number}`;
   overlay.classList.add("hidden");
 }
@@ -432,9 +397,7 @@ function captureTimelineFrame() {
     obstacles: obstacles.map((obstacle) => ({ ...obstacle })),
     particles: particles.map((particle) => ({ ...particle })),
     objectives: {
-      platformLandings: [...platformLandings],
       collectedItemIds: [...collectedItemIds],
-      hazardsAvoided,
     },
   };
 }
@@ -448,9 +411,7 @@ function restoreTimelineFrame(frame) {
   randomState = frame.randomState;
   obstacles = frame.obstacles.map((obstacle) => ({ ...obstacle }));
   particles = frame.particles.map((particle) => ({ ...particle }));
-  platformLandings = [...frame.objectives.platformLandings];
   collectedItemIds = [...frame.objectives.collectedItemIds];
-  hazardsAvoided = frame.objectives.hazardsAvoided;
 }
 
 function playerOverlapsHazard(obstacle) {
@@ -548,7 +509,6 @@ function updateGame(dt) {
   particles = particles.filter((particle) => particle.life > 0);
 
   if (playerIsInDanger()) {
-    hazardsAvoided = false;
     startAutomaticRewind();
     return;
   }
@@ -584,7 +544,7 @@ function completeLevel() {
     currentLevelIndex === levels.length - 1 ? "ALL LEVELS COMPLETE" : `LEVEL ${currentLevel.number} COMPLETE`;
   overlay.querySelector("h1").textContent = "Well done.";
   overlay.querySelector("p:last-of-type").textContent =
-    `You reached ${currentLevel.targetDistance} m, landed on all ${platformLayout.length} steps, collected every chrono cell, and stayed clear of hazards.`;
+    `You reached ${currentLevel.targetDistance} m and collected every chrono cell.`;
   startButton.querySelector("span").textContent = currentLevelIndex < levels.length - 1
     ? `Continue to Level ${levels[currentLevelIndex + 1].number}`
     : `Replay Level ${currentLevel.number}`;
