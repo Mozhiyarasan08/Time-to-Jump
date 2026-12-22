@@ -37,6 +37,7 @@ let elapsed = 0;
 let distance = 0;
 let rewind = 100;
 let rewinding = false;
+let randomState = 1;
 let speed = player.runSpeed;
 let spawnTimer = 0;
 let history = [];
@@ -76,9 +77,22 @@ function setStatus(label, state) {
   statusDot.dataset.state = state;
 }
 
+function seedRandom() {
+  randomState = (Math.floor(Math.random() * 0xffffffff) ^ Date.now()) >>> 0;
+  if (randomState === 0) randomState = 1;
+}
+
+function nextRandom() {
+  randomState ^= randomState << 13;
+  randomState ^= randomState >>> 17;
+  randomState ^= randomState << 5;
+  return (randomState >>> 0) / 0x100000000;
+}
+
 function reset() {
   movementInputs.clear();
   jumpInputs.clear();
+  seedRandom();
   elapsed = 0;
   distance = 0;
   rewind = 100;
@@ -144,8 +158,18 @@ function tryStartJump() {
 }
 
 function setRewind(active) {
-  if (!running || paused || gameOver) return;
-  rewinding = active && rewind > 0;
+  if (paused) return;
+  if (active && gameOver && rewind > 0 && history.length > 0) {
+    gameOver = false;
+    running = true;
+    overlay.classList.add("hidden");
+    pauseButton.disabled = false;
+    pauseButton.setAttribute("aria-pressed", "false");
+    pauseButton.setAttribute("aria-label", "Pause game");
+    if (gameScene) gameScene.physics.world.resume();
+  }
+  if (!running || gameOver) return;
+  rewinding = active && rewind > 0 && history.length > 0;
   if (gameScene) gameScene.setPlayerRewinding(rewinding);
   setStatus(rewinding ? "Rewinding" : "Running", rewinding ? "rewinding" : "running");
 }
@@ -195,7 +219,7 @@ function togglePause() {
 }
 
 function spawnObstacle() {
-  const tall = Math.random() > 0.72;
+  const tall = nextRandom() > 0.72;
   obstacles.push({
     x: world.width + 40,
     y: world.ground - (tall ? 66 : 42),
@@ -209,54 +233,17 @@ function emitParticles() {
     particles.push({
       x: player.x + 8,
       y: player.y + player.height - 8,
-      vx: -120 - Math.random() * 100,
-      vy: -20 + Math.random() * 40,
+      vx: -120 - nextRandom() * 100,
+      vy: -20 + nextRandom() * 40,
       life: 0.35,
-      size: 2 + Math.random() * 3,
+      size: 2 + nextRandom() * 3,
     });
   }
 }
 
-function updateGame(dt) {
-  elapsed += dt;
-  speed = player.runSpeed + Math.min(elapsed * 3.5, player.maxRunSpeed - player.runSpeed);
-
-  if (rewinding) {
-    rewind = Math.max(0, rewind - dt * player.rewindRate);
-    if (history.length) {
-      const frame = history.pop();
-      player.x = frame.x;
-      player.y = frame.y;
-      player.vx = frame.vx;
-      player.vy = frame.vy;
-      player.grounded = frame.grounded;
-      player.jumpBufferRemaining = frame.jumpBufferRemaining;
-      player.jumpHoldRemaining = frame.jumpHoldRemaining;
-      gameScene.restorePlayerFrame(frame);
-    }
-    speed *= 0.55;
-  } else {
-    rewind = Math.min(100, rewind + dt * 8);
-    const movingLeft = movementInputs.has("ArrowLeft") || movementInputs.has("KeyA") || movementInputs.has("touch-left");
-    const movingRight = movementInputs.has("ArrowRight") || movementInputs.has("KeyD") || movementInputs.has("touch-right");
-    player.vx = (Number(movingRight) - Number(movingLeft)) * player.moveSpeed;
-    gameScene.playerSprite.body.setVelocityX(player.vx);
-    player.jumpBufferRemaining = Math.max(0, player.jumpBufferRemaining - dt);
-    tryStartJump();
-
-    const holdingJump = player.jumpHeld && player.vy < 0 && player.jumpHoldRemaining > 0;
-    gameScene.playerSprite.body.setGravityY(
-      holdingJump ? player.gravity * (player.jumpHoldGravityScale - 1) : 0,
-    );
-    if (holdingJump) player.jumpHoldRemaining = Math.max(0, player.jumpHoldRemaining - dt);
-    if (player.grounded) {
-      emitParticles();
-      tryStartJump();
-    }
-  }
-
-  if (!rewinding) {
-    history.push({
+function captureTimelineFrame() {
+  return {
+    player: {
       x: player.x,
       y: player.y,
       vx: player.vx,
@@ -264,15 +251,73 @@ function updateGame(dt) {
       grounded: player.grounded,
       jumpBufferRemaining: player.jumpBufferRemaining,
       jumpHoldRemaining: player.jumpHoldRemaining,
-    });
-    if (history.length > 110) history.shift();
+    },
+    elapsed,
+    distance,
+    speed,
+    spawnTimer,
+    randomState,
+    obstacles: obstacles.map((obstacle) => ({ ...obstacle })),
+    particles: particles.map((particle) => ({ ...particle })),
+  };
+}
+
+function restoreTimelineFrame(frame) {
+  Object.assign(player, frame.player);
+  elapsed = frame.elapsed;
+  distance = frame.distance;
+  speed = frame.speed;
+  spawnTimer = frame.spawnTimer;
+  randomState = frame.randomState;
+  obstacles = frame.obstacles.map((obstacle) => ({ ...obstacle }));
+  particles = frame.particles.map((particle) => ({ ...particle }));
+}
+
+function updateGame(dt) {
+  if (rewinding) {
+    rewind = Math.max(0, rewind - dt * player.rewindRate);
+    const frame = history.pop();
+    if (frame) {
+      restoreTimelineFrame(frame);
+      gameScene.restorePlayerFrame(frame.player);
+    }
+    if (rewind === 0 || history.length === 0) {
+      rewinding = false;
+      gameScene.setPlayerRewinding(false);
+      setStatus("Running", "running");
+    }
+    return;
+  }
+
+  history.push(captureTimelineFrame());
+  if (history.length > 110) history.shift();
+
+  elapsed += dt;
+  speed = player.runSpeed + Math.min(elapsed * 3.5, player.maxRunSpeed - player.runSpeed);
+  rewind = Math.min(100, rewind + dt * 8);
+
+  const movingLeft = movementInputs.has("ArrowLeft") || movementInputs.has("KeyA") || movementInputs.has("touch-left");
+  const movingRight = movementInputs.has("ArrowRight") || movementInputs.has("KeyD") || movementInputs.has("touch-right");
+  player.vx = (Number(movingRight) - Number(movingLeft)) * player.moveSpeed;
+  gameScene.playerSprite.body.setVelocityX(player.vx);
+  player.jumpBufferRemaining = Math.max(0, player.jumpBufferRemaining - dt);
+  tryStartJump();
+
+  const holdingJump = player.jumpHeld && player.vy < 0 && player.jumpHoldRemaining > 0;
+  gameScene.playerSprite.body.setGravityY(
+    holdingJump ? player.gravity * (player.jumpHoldGravityScale - 1) : 0,
+  );
+  if (holdingJump) player.jumpHoldRemaining = Math.max(0, player.jumpHoldRemaining - dt);
+  if (player.grounded) {
+    emitParticles();
+    tryStartJump();
   }
 
   distance += speed * dt * 0.02;
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnObstacle();
-    spawnTimer = 0.85 + Math.random() * 1.15;
+    spawnTimer = 0.85 + nextRandom() * 1.15;
   }
 
   obstacles.forEach((obstacle) => { obstacle.x -= speed * dt; });
@@ -285,14 +330,12 @@ function updateGame(dt) {
   });
   particles = particles.filter((particle) => particle.life > 0);
 
-  if (!rewinding) {
-    const overlapsPlayer = (obstacle) =>
-      player.x + player.width - 7 > obstacle.x &&
-      player.x + 7 < obstacle.x + obstacle.width &&
-      player.y + player.height - 5 > obstacle.y &&
-      player.y + 5 < obstacle.y + obstacle.height;
-    if (levelObstacles.some(overlapsPlayer) || obstacles.some(overlapsPlayer)) endGame();
-  }
+  const overlapsPlayer = (obstacle) =>
+    player.x + player.width - 7 > obstacle.x &&
+    player.x + 7 < obstacle.x + obstacle.width &&
+    player.y + player.height - 5 > obstacle.y &&
+    player.y + 5 < obstacle.y + obstacle.height;
+  if (levelObstacles.some(overlapsPlayer) || obstacles.some(overlapsPlayer)) endGame();
 }
 
 function endGame() {
@@ -395,7 +438,7 @@ function drawMovementHistory(graphics) {
   const firstFrame = Math.max(0, history.length - 24);
 
   for (let index = firstFrame; index < history.length; index += 3) {
-    const frame = history[index];
+    const frame = history[index].player;
     const previous = trailFrames[trailFrames.length - 1];
     if (previous && Math.abs(frame.x - previous.x) < 4 && Math.abs(frame.y - previous.y) < 4) continue;
     trailFrames.push(frame);
@@ -618,7 +661,7 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Enter" && (!running || gameOver)) start();
   if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
     event.preventDefault();
-    setRewind(true);
+    if (!event.repeat) setRewind(true);
   }
   if (event.code === "Escape" || event.code === "KeyP") togglePause();
 });
