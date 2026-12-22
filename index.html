@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090d1a" />
+    <title>Time Jump</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>TIME JUMP</span>
+        </div>
+        <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">
+          <span class="pause-icon" aria-hidden="true"></span>
+        </button>
+      </header>
+
+      <section class="game-card" aria-label="Time Jump game">
+        <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+        <div id="startOverlay" class="overlay">
+          <div class="overlay-panel">
+            <p class="eyebrow">CHRONO TEST 01</p>
+            <h1>Outrun your past.</h1>
+            <p>Run, jump, and rewind the timeline to escape the void.</p>
+            <button id="startButton" class="primary-button" type="button">
+              <span>Start run</span>
+              <kbd>Enter</kbd>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud" aria-live="polite">
+          <div class="hud-block">
+            <span class="hud-label">Distance</span>
+            <strong id="distanceValue">0000 m</strong>
+          </div>
+          <div class="rewind-meter">
+            <div class="rewind-heading">
+              <span>REWIND</span>
+              <span id="rewindValue">100%</span>
+            </div>
+            <div class="meter-track"><span id="rewindFill"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="controls">
+        <div><kbd>Space</kbd><span>Jump</span></div>
+        <div><kbd>Shift</kbd><span>Rewind</span></div>
+        <div class="status"><span class="status-dot"></span><span id="statusText">Ready</span></div>
+      </footer>
+    </main>
+
+    <script src="src/game.js"></script>
+  </body>
+</html>
