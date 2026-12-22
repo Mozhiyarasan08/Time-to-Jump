@@ -261,7 +261,10 @@ function transitionRewind(nextMode) {
   rewindMode = nextMode;
   const rewindIsActive = isRewinding();
   if (nextMode !== REWIND_MODE.AUTOMATIC) autoRewindStartElapsed = 0;
-  if (!rewindIsActive) rewindEffectTime = 0;
+  if (!rewindIsActive) {
+    rewindEffectTime = 0;
+    if (gameScene) gameScene.rewindGraphics.clear();
+  }
   if (gameScene && wasRewinding !== rewindIsActive) {
     gameScene.setPlayerRewinding(rewindIsActive);
   }
@@ -923,9 +926,10 @@ class TimeJumpScene extends Phaser.Scene {
   }
 
   update(_time, delta) {
+    if (!running || paused) return;
     if (isRewinding()) rewindEffectTime += Math.min(delta / 1000, 0.05);
     if (!isRewinding()) this.syncPlayerState();
-    if (running && !paused) updateGame(Math.min(delta / 1000, 0.032));
+    updateGame(Math.min(delta / 1000, 0.032));
     this.playerSprite.setTint(isRewinding() ? 0xc1b3ff : 0xffffff);
     draw(this.graphics);
     drawRewindEffects(this.rewindGraphics);
