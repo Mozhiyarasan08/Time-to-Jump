@@ -37,6 +37,7 @@ let elapsed = 0;
 let distance = 0;
 let rewind = 100;
 let rewinding = false;
+let rewindEffectTime = 0;
 let automaticRewind = false;
 let autoRewindStartElapsed = 0;
 let randomState = 1;
@@ -51,6 +52,8 @@ const jumpInputs = new Set();
 let gameScene = null;
 
 const canvas = document.getElementById("gameCanvas");
+const gameCard = document.querySelector(".game-card");
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const overlay = document.getElementById("startOverlay");
 const pauseOverlay = document.getElementById("pauseOverlay");
 const startButton = document.getElementById("startButton");
@@ -77,6 +80,7 @@ bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
 function setStatus(label, state) {
   statusText.textContent = label;
   statusDot.dataset.state = state;
+  gameCard.dataset.state = state;
 }
 
 function seedRandom() {
@@ -98,6 +102,7 @@ function reset() {
   elapsed = 0;
   distance = 0;
   rewind = 100;
+  rewindEffectTime = 0;
   speed = player.runSpeed;
   spawnTimer = 0.8;
   obstacles = [];
@@ -525,6 +530,32 @@ function draw(graphics) {
   rewindValue.textContent = `${Math.ceil(rewind)}%`;
 }
 
+function drawRewindEffects(graphics) {
+  graphics.clear();
+  if (!rewinding) return;
+
+  const reducedMotion = prefersReducedMotion.matches;
+  const effectTime = reducedMotion ? 0 : rewindEffectTime;
+  const pulse = reducedMotion ? 0.04 : 0.035 + (Math.sin(effectTime * 18) + 1) * 0.012;
+  graphics.fillStyle(0x6045a8, pulse);
+  graphics.fillRect(0, 0, world.width, world.height);
+
+  for (let y = (effectTime * 140) % 8; y < world.height; y += 8) {
+    graphics.fillStyle(0xb7a3ff, 0.045);
+    graphics.fillRect(0, y, world.width, 1);
+  }
+
+  if (!reducedMotion) {
+    for (let index = 0; index < 12; index += 1) {
+      const length = 55 + (index * 31) % 145;
+      const x = world.width - ((effectTime * (280 + index * 13) + index * 97) % (world.width + length));
+      const y = (index * 53 + effectTime * 170) % world.height;
+      graphics.fillStyle(index % 3 === 0 ? 0xc3b1ff : 0x70efff, 0.12 + (index % 4) * 0.035);
+      graphics.fillRect(x, y, length, index % 3 === 0 ? 2 : 1);
+    }
+  }
+}
+
 class TimeJumpScene extends Phaser.Scene {
   constructor() {
     super("TimeJump");
@@ -571,6 +602,7 @@ class TimeJumpScene extends Phaser.Scene {
       this.physics.add.collider(this.playerSprite, platformZone);
       return platformZone;
     });
+    this.rewindGraphics = this.add.graphics().setDepth(2);
     this.physics.world.setBounds(0, 0, world.width, world.height);
     if (paused || gameOver) this.physics.world.pause();
 
@@ -579,10 +611,12 @@ class TimeJumpScene extends Phaser.Scene {
   }
 
   update(_time, delta) {
+    if (rewinding) rewindEffectTime += Math.min(delta / 1000, 0.05);
     if (!rewinding) this.syncPlayerState();
     if (running && !paused) updateGame(Math.min(delta / 1000, 0.032));
     this.playerSprite.setTint(rewinding ? 0xc1b3ff : 0xffffff);
     draw(this.graphics);
+    drawRewindEffects(this.rewindGraphics);
   }
 
   syncPlayerState() {
@@ -614,6 +648,11 @@ class TimeJumpScene extends Phaser.Scene {
   setPlayerRewinding(active) {
     const body = this.playerSprite.body;
     if (active) {
+      rewindEffectTime = 0;
+      if (!prefersReducedMotion.matches) {
+        this.cameras.main.shake(130, 0.002);
+        this.cameras.main.flash(90, 112, 82, 226);
+      }
       body.moves = false;
       body.stop();
       return;
