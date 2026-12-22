@@ -18,7 +18,8 @@ Open `http://localhost:3000`.
 - `Space` or `Arrow Up`: Jump (hold for a higher leap; tap for a short hop)
 - `Shift`: Rewind
 - `P` or `Escape`: Pause
-- Enter: Start, continue, or restart
+- `R` or the restart button: Restart the current level
+- `Enter`: Start, continue, or replay/retry from an end screen
 
 ## Player
 

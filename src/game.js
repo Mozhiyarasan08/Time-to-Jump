@@ -121,6 +121,7 @@ const overlay = document.getElementById("startOverlay");
 const pauseOverlay = document.getElementById("pauseOverlay");
 const startButton = document.getElementById("startButton");
 const resumeButton = document.getElementById("resumeButton");
+const restartButton = document.getElementById("restartButton");
 const pauseButton = document.getElementById("pauseButton");
 const touchLeftButton = document.getElementById("touchLeftButton");
 const touchRightButton = document.getElementById("touchRightButton");
@@ -232,6 +233,10 @@ function handlePrimaryAction() {
   start(continuingCampaign);
 }
 
+function restartLevel() {
+  if (!restartButton.disabled) start();
+}
+
 function isRewinding() {
   return rewindMode !== REWIND_MODE.IDLE;
 }
@@ -313,6 +318,7 @@ function start(preserveScore = false) {
   running = true;
   paused = false;
   if (gameScene) gameScene.physics.world.resume();
+  restartButton.disabled = false;
   pauseButton.disabled = false;
   pauseButton.setAttribute("aria-pressed", "false");
   pauseButton.setAttribute("aria-label", "Pause game");
@@ -983,6 +989,7 @@ new Phaser.Game({
 });
 
 startButton.addEventListener("click", handlePrimaryAction);
+restartButton.addEventListener("click", restartLevel);
 pauseButton.addEventListener("click", togglePause);
 resumeButton.addEventListener("click", togglePause);
 bindTouchMovement(touchLeftButton, "touch-left");
@@ -1015,6 +1022,10 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Space" || event.code === "ArrowUp") {
     event.preventDefault();
     if (!event.repeat) jump(event.code);
+  }
+  if (event.code === "KeyR" && !event.repeat) {
+    event.preventDefault();
+    restartLevel();
   }
   if (event.code === "Enter" && (!running || gameOver)) handlePrimaryAction();
   if (event.code === "ShiftLeft" || event.code === "ShiftRight") {

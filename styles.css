@@ -157,6 +157,12 @@ body::before {
   border-right: 3px solid currentColor;
 }
 
+.restart-icon {
+  display: inline-block;
+  font-size: 22px;
+  line-height: 1;
+}
+
 .icon-button[aria-pressed="true"] .pause-icon {
   width: 0;
   height: 0;
