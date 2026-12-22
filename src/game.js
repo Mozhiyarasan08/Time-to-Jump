@@ -4,6 +4,12 @@ const platformLayout = [
   { x: 285, y: 360, width: 155, height: 14 },
   { x: 485, y: 290, width: 155, height: 14 },
 ];
+const LEVEL_1_TARGET_DISTANCE = 100;
+const levelItems = [
+  { id: "lower-step", x: 355, y: 340, radius: 10 },
+  { id: "upper-step", x: 560, y: 270, radius: 10 },
+  { id: "exit-route", x: 840, y: 405, radius: 10 },
+];
 const levelObstacles = [
   { x: 455, y: world.ground - 42, width: 40, height: 42 },
   { x: 745, y: world.ground - 58, width: 46, height: 58 },
@@ -34,12 +40,16 @@ const player = {
 let running = false;
 let paused = false;
 let gameOver = false;
+let levelComplete = false;
 let elapsed = 0;
 let distance = 0;
 let rewind = 100;
 let rewindMode = REWIND_MODE.IDLE;
 let rewindEffectTime = 0;
 let autoRewindStartElapsed = 0;
+let platformLandings = [];
+let collectedItemIds = [];
+let hazardsAvoided = true;
 let randomState = 1;
 let speed = player.runSpeed;
 let spawnTimer = 0;
@@ -69,6 +79,25 @@ const rewindValue = document.getElementById("rewindValue");
 const bestValue = document.getElementById("bestValue");
 const statusText = document.getElementById("statusText");
 const statusDot = document.querySelector(".status-dot");
+const objectiveUi = {
+  count: document.getElementById("objectiveCount"),
+  distance: {
+    row: document.getElementById("objectiveDistanceRow"),
+    progress: document.getElementById("objectiveDistanceProgress"),
+  },
+  platforms: {
+    row: document.getElementById("objectivePlatformsRow"),
+    progress: document.getElementById("objectivePlatformsProgress"),
+  },
+  items: {
+    row: document.getElementById("objectiveItemsRow"),
+    progress: document.getElementById("objectiveItemsProgress"),
+  },
+  hazards: {
+    row: document.getElementById("objectiveHazardsRow"),
+    progress: document.getElementById("objectiveHazardsProgress"),
+  },
+};
 
 try {
   bestDistance = Number.parseInt(localStorage.getItem("timeJumpBest") || "0", 10);
@@ -81,6 +110,62 @@ function setStatus(label, state) {
   statusText.textContent = label;
   statusDot.dataset.state = state;
   gameCard.dataset.state = state;
+}
+
+function updateObjectiveUi() {
+  const landedPlatforms = platformLandings.filter(Boolean).length;
+  const hazardObjectiveComplete = levelComplete && hazardsAvoided;
+  const objectives = [
+    [objectiveUi.distance, distance >= LEVEL_1_TARGET_DISTANCE],
+    [objectiveUi.platforms, landedPlatforms === platformLayout.length],
+    [objectiveUi.items, collectedItemIds.length === levelItems.length],
+    [objectiveUi.hazards, hazardObjectiveComplete],
+  ];
+  const completedCount = objectives.filter(([, complete]) => complete).length;
+  objectiveUi.count.textContent = `${completedCount}/${objectives.length}`;
+  objectiveUi.distance.progress.textContent =
+    `${Math.min(Math.floor(distance), LEVEL_1_TARGET_DISTANCE)}/${LEVEL_1_TARGET_DISTANCE} m`;
+  objectiveUi.platforms.progress.textContent = `${landedPlatforms}/${platformLayout.length}`;
+  objectiveUi.items.progress.textContent = `${collectedItemIds.length}/${levelItems.length}`;
+  objectiveUi.hazards.progress.textContent = hazardsAvoided
+    ? (levelComplete ? "CLEAR" : "SAFE")
+    : "HIT";
+  objectives.forEach(([objective, complete]) => {
+    objective.row.classList.toggle("is-complete", complete);
+    objective.row.classList.toggle("is-failed", objective === objectiveUi.hazards && !hazardsAvoided);
+  });
+}
+
+function updateObjectiveProgress() {
+  platformLayout.forEach((platform, index) => {
+    const standingOnPlatform =
+      Math.abs(player.y + player.height - platform.y) < 1.5 &&
+      player.x + player.width > platform.x &&
+      player.x < platform.x + platform.width &&
+      player.grounded;
+    if (standingOnPlatform) platformLandings[index] = true;
+  });
+
+  levelItems.forEach((item) => {
+    if (collectedItemIds.includes(item.id)) return;
+    const nearestX = Math.max(player.x, Math.min(item.x, player.x + player.width));
+    const nearestY = Math.max(player.y, Math.min(item.y, player.y + player.height));
+    const offsetX = item.x - nearestX;
+    const offsetY = item.y - nearestY;
+    if (offsetX * offsetX + offsetY * offsetY <= item.radius * item.radius) {
+      collectedItemIds.push(item.id);
+    }
+  });
+}
+
+function objectivesAreComplete() {
+  return (
+    distance >= LEVEL_1_TARGET_DISTANCE &&
+    platformLandings.length === platformLayout.length &&
+    platformLandings.every(Boolean) &&
+    collectedItemIds.length === levelItems.length &&
+    hazardsAvoided
+  );
 }
 
 function isRewinding() {
@@ -129,7 +214,11 @@ function reset() {
   history = [];
   rewindMode = REWIND_MODE.IDLE;
   autoRewindStartElapsed = 0;
+  platformLandings = platformLayout.map(() => false);
+  collectedItemIds = [];
+  hazardsAvoided = true;
   gameOver = false;
+  levelComplete = false;
   player.x = 170;
   player.y = world.ground - player.height;
   player.vx = 0;
@@ -140,6 +229,7 @@ function reset() {
   player.jumpHoldRemaining = 0;
   if (gameScene) gameScene.resetPlayerBody();
   setStatus("Running", "running");
+  updateObjectiveUi();
 }
 
 function start() {
@@ -152,18 +242,19 @@ function start() {
   pauseButton.setAttribute("aria-label", "Pause game");
   pauseOverlay.classList.add("hidden");
   pauseOverlay.setAttribute("aria-hidden", "true");
-  overlay.querySelector(".eyebrow").textContent = "CHRONO TEST 01";
+  overlay.querySelector(".eyebrow").textContent = "LEVEL 1 // CHRONO TEST";
   overlay.querySelector("h1").textContent = "Outrun your past.";
-  overlay.querySelector("p:last-of-type").textContent = "Run, jump, and rewind the timeline to escape the void. Hold jump for a higher leap.";
-  startButton.querySelector("span").textContent = "Start run";
+  overlay.querySelector("p:last-of-type").textContent =
+    `Reach ${LEVEL_1_TARGET_DISTANCE} m, land on both steps, collect ${levelItems.length} chrono cells, and avoid hazards. Hold jump for a higher leap.`;
+  startButton.querySelector("span").textContent = "Start Level 1";
   overlay.classList.add("hidden");
 }
 
 function jump(input) {
-  if (!running) {
+  if (!running && !levelComplete) {
     start();
   }
-  if (paused || gameOver || isRewinding()) return;
+  if (paused || gameOver || levelComplete || isRewinding()) return;
   jumpInputs.add(input);
   player.jumpHeld = true;
   player.jumpBufferRemaining = player.jumpBufferDuration;
@@ -195,7 +286,7 @@ function setRewind(active) {
     pauseButton.setAttribute("aria-label", "Pause game");
     if (gameScene) gameScene.physics.world.resume();
   }
-  if (!running || gameOver) return;
+  if (!running || gameOver || levelComplete) return;
   if (!active) {
     if (isRewinding()) stopRewind();
     return;
@@ -208,7 +299,7 @@ function setMovementInput(input, active) {
     movementInputs.delete(input);
     return;
   }
-  if (paused || gameOver || rewindMode === REWIND_MODE.AUTOMATIC) return;
+  if (paused || gameOver || levelComplete || rewindMode === REWIND_MODE.AUTOMATIC) return;
   if (!running) start();
   movementInputs.add(input);
 }
@@ -285,6 +376,11 @@ function captureTimelineFrame() {
     randomState,
     obstacles: obstacles.map((obstacle) => ({ ...obstacle })),
     particles: particles.map((particle) => ({ ...particle })),
+    objectives: {
+      platformLandings: [...platformLandings],
+      collectedItemIds: [...collectedItemIds],
+      hazardsAvoided,
+    },
   };
 }
 
@@ -297,6 +393,9 @@ function restoreTimelineFrame(frame) {
   randomState = frame.randomState;
   obstacles = frame.obstacles.map((obstacle) => ({ ...obstacle }));
   particles = frame.particles.map((particle) => ({ ...particle }));
+  platformLandings = [...frame.objectives.platformLandings];
+  collectedItemIds = [...frame.objectives.collectedItemIds];
+  hazardsAvoided = frame.objectives.hazardsAvoided;
 }
 
 function playerOverlapsHazard(obstacle) {
@@ -351,6 +450,7 @@ function updateGame(dt) {
     return;
   }
 
+  updateObjectiveProgress();
   history.push(captureTimelineFrame());
   if (history.length > 110) history.shift();
 
@@ -392,7 +492,45 @@ function updateGame(dt) {
   });
   particles = particles.filter((particle) => particle.life > 0);
 
-  if (playerIsInDanger()) startAutomaticRewind();
+  if (playerIsInDanger()) {
+    hazardsAvoided = false;
+    startAutomaticRewind();
+    return;
+  }
+  if (objectivesAreComplete()) completeLevel();
+}
+
+function updateBestDistance() {
+  const finalDistance = Math.floor(distance);
+  if (finalDistance > bestDistance) {
+    bestDistance = finalDistance;
+    bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
+    try {
+      localStorage.setItem("timeJumpBest", String(bestDistance));
+    } catch (_) {}
+  }
+}
+
+function completeLevel() {
+  levelComplete = true;
+  running = false;
+  movementInputs.clear();
+  jumpInputs.clear();
+  player.jumpHeld = false;
+  player.jumpHoldRemaining = 0;
+  if (gameScene) gameScene.physics.world.pause();
+  pauseButton.disabled = true;
+  pauseButton.setAttribute("aria-pressed", "false");
+  pauseOverlay.classList.add("hidden");
+  pauseOverlay.setAttribute("aria-hidden", "true");
+  updateBestDistance();
+  setStatus("Level complete", "complete");
+  overlay.querySelector(".eyebrow").textContent = "LEVEL 1 COMPLETE";
+  overlay.querySelector("h1").textContent = "Well done.";
+  overlay.querySelector("p:last-of-type").textContent =
+    `You reached ${LEVEL_1_TARGET_DISTANCE} m, cleared both steps, collected every chrono cell, and stayed clear of hazards.`;
+  startButton.querySelector("span").textContent = "Replay Level 1";
+  overlay.classList.remove("hidden");
 }
 
 function endGame() {
@@ -407,18 +545,12 @@ function endGame() {
   pauseButton.disabled = true;
   pauseButton.setAttribute("aria-pressed", "false");
   const finalDistance = Math.floor(distance);
-  if (finalDistance > bestDistance) {
-    bestDistance = finalDistance;
-    bestValue.textContent = `${bestDistance.toString().padStart(4, "0")} m`;
-    try {
-      localStorage.setItem("timeJumpBest", String(bestDistance));
-    } catch (_) {}
-  }
+  updateBestDistance();
   setStatus("Timeline lost", "over");
   overlay.querySelector(".eyebrow").textContent = "RUN TERMINATED";
   overlay.querySelector("h1").textContent = `${finalDistance.toString().padStart(4, "0")} m`;
   overlay.querySelector("p:last-of-type").textContent = "The timeline caught up. Rewind and try again.";
-  startButton.querySelector("span").textContent = "Run again";
+  startButton.querySelector("span").textContent = "Retry Level 1";
   overlay.classList.remove("hidden");
 }
 
@@ -491,6 +623,18 @@ function drawPlatforms(graphics) {
   });
 }
 
+function drawLevelItems(graphics) {
+  levelItems.forEach((item) => {
+    if (collectedItemIds.includes(item.id)) return;
+    graphics.fillStyle(0x70efff, 0.15);
+    graphics.fillCircle(item.x, item.y, item.radius + 7);
+    graphics.lineStyle(2, 0x70efff, 0.9);
+    graphics.strokeCircle(item.x, item.y, item.radius);
+    graphics.fillStyle(0xc6fbff, 0.9);
+    graphics.fillCircle(item.x, item.y, 3);
+  });
+}
+
 function drawMovementHistory(graphics) {
   const trailFrames = [];
   const firstFrame = Math.max(0, history.length - 24);
@@ -528,6 +672,7 @@ function draw(graphics) {
   graphics.clear();
   drawBackground(graphics);
   drawPlatforms(graphics);
+  drawLevelItems(graphics);
   drawMovementHistory(graphics);
   drawLevelObstacles(graphics);
   drawObstacles(graphics);
@@ -536,6 +681,7 @@ function draw(graphics) {
   distanceValue.textContent = `${Math.floor(distance).toString().padStart(4, "0")} m`;
   rewindFill.style.width = `${rewind}%`;
   rewindValue.textContent = `${Math.ceil(rewind)}%`;
+  updateObjectiveUi();
 }
 
 function drawRewindEffects(graphics) {

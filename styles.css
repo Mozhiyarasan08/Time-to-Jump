@@ -268,6 +268,71 @@ button kbd,
 .hud-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .18em; }
 .hud strong { font-size: 20px; letter-spacing: .06em; }
 
+.objective-tracker {
+  position: absolute;
+  top: 76px;
+  left: 30px;
+  z-index: 1;
+  width: min(280px, calc(100% - 60px));
+  padding: 11px 13px;
+  border: 1px solid rgba(154, 173, 222, .13);
+  border-radius: 11px;
+  background: rgba(7, 11, 24, .74);
+  color: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.objective-heading,
+.objective-row {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.objective-heading {
+  grid-template-columns: 1fr auto;
+  margin-bottom: 8px;
+  color: var(--cyan);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+
+.objective-heading strong,
+.objective-row strong {
+  color: var(--ink);
+  font-size: 9px;
+  letter-spacing: .04em;
+}
+
+.objective-tracker ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.objective-mark {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgba(139, 150, 173, .7);
+  border-radius: 50%;
+}
+
+.objective-row.is-complete { color: #a7e9dc; }
+.objective-row.is-complete .objective-mark {
+  border-color: #6ee7bb;
+  background: #6ee7bb;
+  box-shadow: 0 0 8px rgba(110, 231, 187, .5);
+}
+.objective-row.is-failed { color: #ff91b5; }
+.objective-row.is-failed .objective-mark { border-color: #ff729e; }
+.objective-row.is-failed strong { color: #ff91b5; }
+
 .rewind-meter { width: 180px; }
 .rewind-heading {
   display: flex;
@@ -294,11 +359,15 @@ button kbd,
 .status-dot[data-state="paused"] { background: #ffcc7a; box-shadow: 0 0 12px #ffcc7a; }
 .status-dot[data-state="rewinding"] { background: var(--violet); box-shadow: 0 0 12px var(--violet); }
 .status-dot[data-state="over"] { background: #ff729e; box-shadow: 0 0 12px #ff729e; }
+.status-dot[data-state="complete"] { background: #6ee7bb; box-shadow: 0 0 12px #6ee7bb; }
 
 @media (max-width: 700px) {
   .game-shell { width: calc(100% - 24px); padding: 12px 0; }
   .game-card { margin-top: 8px; }
   .hud { left: 16px; right: 16px; top: 14px; }
+  .objective-tracker { top: 63px; left: 16px; width: min(250px, calc(100% - 32px)); padding: 8px 10px; }
+  .objective-tracker ul { gap: 4px; }
+  .objective-row { gap: 6px; }
   .rewind-meter { width: 120px; }
   .controls { height: 58px; }
   .controls > div:nth-child(2) { display: flex; }

@@ -38,11 +38,11 @@
 
         <div id="startOverlay" class="overlay">
           <div class="overlay-panel">
-            <p class="eyebrow">CHRONO TEST 01</p>
+            <p class="eyebrow">LEVEL 1 // CHRONO TEST</p>
             <h1>Outrun your past.</h1>
-            <p>Run, jump, and rewind the timeline to escape the void. Hold jump for a higher leap.</p>
+            <p>Reach 100 m, land on both steps, collect 3 chrono cells, and avoid hazards. Hold jump for a higher leap.</p>
             <button id="startButton" class="primary-button" type="button">
-              <span>Start run</span>
+              <span>Start Level 1</span>
               <kbd>Enter</kbd>
             </button>
           </div>
@@ -61,6 +61,35 @@
             <div class="meter-track"><span id="rewindFill"></span></div>
           </div>
         </div>
+
+        <aside class="objective-tracker" aria-label="Level 1 objectives">
+          <div class="objective-heading">
+            <span>LEVEL 1 OBJECTIVES</span>
+            <strong id="objectiveCount">0/4</strong>
+          </div>
+          <ul>
+            <li id="objectiveDistanceRow" class="objective-row">
+              <span class="objective-mark" aria-hidden="true"></span>
+              <span>Reach the exit</span>
+              <strong id="objectiveDistanceProgress">0/100 m</strong>
+            </li>
+            <li id="objectivePlatformsRow" class="objective-row">
+              <span class="objective-mark" aria-hidden="true"></span>
+              <span>Land on both steps</span>
+              <strong id="objectivePlatformsProgress">0/2</strong>
+            </li>
+            <li id="objectiveItemsRow" class="objective-row">
+              <span class="objective-mark" aria-hidden="true"></span>
+              <span>Collect chrono cells</span>
+              <strong id="objectiveItemsProgress">0/3</strong>
+            </li>
+            <li id="objectiveHazardsRow" class="objective-row">
+              <span class="objective-mark" aria-hidden="true"></span>
+              <span>Avoid hazards</span>
+              <strong id="objectiveHazardsProgress">CLEAR</strong>
+            </li>
+          </ul>
+        </aside>
 
         <div class="touch-controls" aria-label="Touch game controls">
           <button id="touchLeftButton" class="touch-button move-button" type="button" aria-label="Move left">Left</button>
